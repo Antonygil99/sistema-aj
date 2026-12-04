@@ -33,7 +33,7 @@ Migración aditiva `20261023020000_whatsapp_inbox`: conversaciones, mensajes y r
 node --conditions=react-server --import tsx scripts/whatsapp-sync.ts
 ```
 
-La bandeja consulta cada 15 segundos mientras la pestaña está visible. Lista paginada de 30 contactos e historial de 50 mensajes por página. Una pérdida de conexión no debe presentarse como bandeja vacía.
+WhatsApp está en pausa por defecto. `WHATSAPP_ENABLED=true` habilita las pantallas y las rutas después de completar la conexión con Meta. Con WhatsApp habilitado, la bandeja se actualiza cada 90 segundos mientras esté visible, haya actividad reciente y el usuario tenga un canal vinculado. La actualización manual sigue disponible. Lista paginada de 30 contactos e historial de 50 mensajes por página. Una pérdida de conexión no debe presentarse como bandeja vacía.
 
 ## Pendientes explícitos
 

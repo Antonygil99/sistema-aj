@@ -5,6 +5,7 @@ export class ApiError extends Error {
   constructor(public readonly code: string, public readonly status: number, message: string, public readonly issues: Issue[] = []) { super(message); }
 }
 export const errorMessages: Record<string, string> = {
+  WA_PAUSED: 'WhatsApp está en pausa mientras se completa su configuración.',
   AREA_FORBIDDEN:'Esta operación pertenece a otra área de seguros. Consulta tus áreas con el superadmin.',
   AREA_OWNER_INVALID:'El responsable debe tener habilitado el ramo de esta operación.',
   PROSPECT_LINE_HISTORY:'Esta oportunidad ya contiene un diagnóstico. Conserva su ramo y crea otra oportunidad para otro seguro.',

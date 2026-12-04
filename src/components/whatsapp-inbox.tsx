@@ -16,6 +16,8 @@ const labels: Record<string, string> = { RECEIVED: 'Recibido', SENDING: 'Enviand
 const media: Record<string, string> = { image: 'Imagen recibida', audio: 'Audio recibido', video: 'Video recibido', document: 'Documento recibido', sticker: 'Sticker recibido', location: 'Ubicación recibida', contacts: 'Contacto recibido', interactive: 'Respuesta interactiva recibida', reaction: 'Reacción recibida', unsupported: 'Mensaje no compatible' };
 const date = (value: string) => new Intl.DateTimeFormat('es-MX', { timeZone: 'America/Mexico_City', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(value));
 const preview = (message?: Message) => message ? message.body || media[message.kind] || 'Mensaje recibido' : 'Sin mensajes';
+const REFRESH_MS = 90_000;
+const IDLE_MS = 300_000;
 
 export function WhatsAppInbox({ canWrite,initialConversationId=null }: { canWrite: boolean;initialConversationId?:string|null }) {
   const [inbox, setInbox] = useState<Inbox | null>(null), [thread, setThread] = useState<Thread | null>(null);
@@ -24,6 +26,7 @@ export function WhatsAppInbox({ canWrite,initialConversationId=null }: { canWrit
   const [error, setError] = useState(''), [notice, setNotice] = useState(''), [body, setBody] = useState('');
   const selection = useRef<string | null>(initialConversationId), request = useRef<{ id: string; body: string; thread: string } | null>(null);
   const pending = useRef(false), listVersion = useRef(0), threadVersion = useRef(0), mounted = useRef(true);
+  const lastListFetch = useRef(0), paused = useRef(false);
   const scrollArea = useRef<HTMLDivElement>(null), viewedThread = useRef<string | null>(null);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const lastMessageId = thread?.rows.at(-1)?.id;
@@ -35,11 +38,15 @@ export function WhatsAppInbox({ canWrite,initialConversationId=null }: { canWrit
     viewedThread.current = selected;
   }, [selected, lastMessageId]);
   const loadInbox = useCallback(async (signal?: AbortSignal) => {
+    lastListFetch.current = Date.now();
     const version = ++listVersion.current;
     try {
       const data = await apiFetch<Inbox>(`/api/whatsapp/conversations?q=${encodeURIComponent(query)}&skip=${skip}`, { signal });
       if (version === listVersion.current && mounted.current) { setInbox(data); setLoading(false); }
-    } catch (e) { if (!signal?.aborted && version === listVersion.current && mounted.current) { setError((e as Error).message); setLoading(false); } }
+    } catch (e) { if (!signal?.aborted && version === listVersion.current && mounted.current) {
+      if (e instanceof ApiError && (e.code === 'WA_PAUSED' || e.status === 401 || e.status === 403)) paused.current = true;
+      setError((e as Error).message); setLoading(false);
+    } }
   }, [query, skip]);
   const loadThread = useCallback(async (id: string, signal?: AbortSignal) => {
     const version = ++threadVersion.current;
@@ -62,11 +69,38 @@ export function WhatsAppInbox({ canWrite,initialConversationId=null }: { canWrit
     return () => { clearTimeout(timer); controller.abort(); };
   }, [initialConversationId, loadThread]);
   useEffect(() => { const controller = new AbortController(); const timer = setTimeout(() => { void loadInbox(controller.signal); }, 250); return () => { clearTimeout(timer); controller.abort(); }; }, [loadInbox]);
+  const hasLinkedChannel = Boolean(inbox?.channels?.some(channel => channel.linked));
   useEffect(() => {
-    const refresh = () => { if (document.hidden || pending.current) return; void loadInbox(); if (selection.current) void loadThread(selection.current); };
-    const timer = setInterval(refresh, 15000); window.addEventListener('focus', refresh);
-    return () => { clearInterval(timer); window.removeEventListener('focus', refresh); };
-  }, [loadInbox, loadThread]);
+    if (!hasLinkedChannel) return;
+    let lastActivity = Date.now();
+    let refreshRequest: AbortController | null = null;
+    const refresh = async () => {
+      const now = Date.now();
+      if (document.hidden || paused.current || pending.current || refreshRequest || now - lastActivity >= IDLE_MS || now - lastListFetch.current < REFRESH_MS) return;
+      const controller = new AbortController();
+      refreshRequest = controller;
+      try {
+        await loadInbox(controller.signal);
+        if (!controller.signal.aborted && !paused.current && !pending.current && selection.current) await loadThread(selection.current, controller.signal);
+      } finally { refreshRequest = null; }
+    };
+    const activity = () => {
+      const wasIdle = Date.now() - lastActivity >= IDLE_MS;
+      lastActivity = Date.now();
+      if (wasIdle) void refresh();
+    };
+    const wake = () => { if (!document.hidden) { lastActivity = Date.now(); void refresh(); } };
+    const timer = setInterval(() => void refresh(), REFRESH_MS);
+    window.addEventListener('pointerdown', activity);
+    window.addEventListener('keydown', activity);
+    document.addEventListener('visibilitychange', wake);
+    return () => {
+      clearInterval(timer); refreshRequest?.abort();
+      window.removeEventListener('pointerdown', activity);
+      window.removeEventListener('keydown', activity);
+      document.removeEventListener('visibilitychange', wake);
+    };
+  }, [hasLinkedChannel, loadInbox, loadThread]);
   function select(id: string | null) {
     if (pending.current) return;
     selection.current = id; viewedThread.current = null; threadVersion.current++; setSelected(id); setThread(null); setBody(''); request.current = null; setError(''); setNotice('');

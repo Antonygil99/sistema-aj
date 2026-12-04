@@ -1,3 +1,4 @@
+import { pausedWhatsAppResponse } from '@/modules/whatsapp/availability';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { getDb } from '@/lib/db';
@@ -6,6 +7,7 @@ import { verifySignature } from '@/integrations/whatsapp/signature';
 import { processWhatsAppEvent } from '@/modules/whatsapp/server';
 export const runtime = 'nodejs';
 export async function GET(request: Request) {
+  const paused = pausedWhatsAppResponse(); if (paused) return paused;
   const url = new URL(request.url);
   const token = process.env.WHATSAPP_VERIFY_TOKEN;
   if (!token) return Response.json({ error: 'WHATSAPP_NOT_CONFIGURED' }, { status: 503 });
@@ -16,6 +18,7 @@ export async function GET(request: Request) {
   return Response.json({ error: 'FORBIDDEN' }, { status: 403 });
 }
 export async function POST(request: Request) {
+  const paused = pausedWhatsAppResponse(); if (paused) return paused;
   const secret = process.env.WHATSAPP_APP_SECRET;
   if (!secret) return Response.json({ error: 'WHATSAPP_NOT_CONFIGURED' }, { status: 503 });
   const raw = await request.text();

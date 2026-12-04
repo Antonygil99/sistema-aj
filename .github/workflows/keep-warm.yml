@@ -1,9 +1,6 @@
-# Mantiene despierta la base de datos: Prisma Postgres se suspende tras un rato sin uso y la primera consulta
-# tarda varios segundos. Cada 5 minutos, en horario de trabajo (Ciudad de México, UTC-6), hace una consulta mínima.
-name: Mantener la base despierta
+# La comprobación de Postgres consume operaciones. Se ejecuta solo cuando alguien la necesita.
+name: Comprobar la conexión a Postgres
 on:
-  schedule:
-    - cron: '*/5 0-4,12-23 * * *' # 06:00 a 22:59 en la Ciudad de México
   workflow_dispatch:
 permissions: {}
 jobs:

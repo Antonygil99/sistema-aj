@@ -9,8 +9,12 @@ import { portalTarget } from './modal';
 import { usePreferences } from './preferences';
 import { useAccountPanels } from './account-panels';
 import { useToast } from './toast';
-type Feed = { cursor: string; events: (NotificationEvent & { own: boolean })[]; recent: (NotificationEvent & { own: boolean })[]; reminders: Reminders };
-const POLL_MS = 20000;
+type FeedEvent = NotificationEvent & { own: boolean };
+type Feed = { cursor: string; recent: FeedEvent[]; reminders: Reminders };
+type FeedResponse = { cursor: string; after: string | null; events: FeedEvent[]; recent?: FeedEvent[]; reminders?: Reminders };
+const POLL_MS = 120_000;
+const IDLE_MS = 300_000;
+const SUMMARY_MS = 900_000;
 const SEEN_KEY = 'aj:notifications-seen';
 const readSeen = () => { try { return localStorage.getItem(SEEN_KEY) ?? ''; } catch { return ''; } };
 const writeSeen = (value: string) => { try { localStorage.setItem(SEEN_KEY, value); } catch { /* private mode */ } };
@@ -25,15 +29,19 @@ export function relativeTime(iso: string, now = Date.now()) {
   return new Intl.DateTimeFormat('es-MX', { dateStyle: 'medium' }).format(new Date(iso));
 }
 type Place = { top: number; right?: number; left?: number };
-// Light polling (every 20 s while the tab is visible): no extra service, a few seconds of delay at most.
 // The panel drops down from the bell (full width under the top bar on phones) and follows the user's preferences.
 export function NotificationCenter() {
   const [feed, setFeed] = useState<Feed | null>(null);
   const [place, setPlace] = useState<Place | null>(null);
   // Only read once the feed arrives, so the server render and the first client render match.
   const [seen, setSeen] = useState(() => typeof window === 'undefined' ? '' : readSeen());
-  const cursor = useRef<string | null>(null);
+  const cursor = useRef<{ time: string; after: string | null } | null>(null);
   const stopped = useRef(false);
+  const inFlight = useRef<AbortController | null>(null);
+  const lastPoll = useRef(0);
+  const lastSummary = useRef(0);
+  const lastActivity = useRef(0);
+  const retryDelay = useRef(0);
   const bell = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const focusFirst = useRef(false);
@@ -46,28 +54,73 @@ export function NotificationCenter() {
   useEffect(() => { settingsRef.current = settings; }, [settings]);
   const open = place !== null;
   const close = useCallback((returnFocus = false) => { setPlace(null); if (returnFocus) bell.current?.focus(); }, []);
-  const poll = useCallback(async () => {
-    if (stopped.current || document.visibilityState !== 'visible') return;
+  const poll = useCallback(async (openBell = false) => {
+    const now = Date.now();
+    if (stopped.current || inFlight.current || document.visibilityState !== 'visible') return;
+    if (!openBell && (now - lastActivity.current >= IDLE_MS || now - lastPoll.current < Math.max(POLL_MS, retryDelay.current))) return;
+    if (openBell && (now - lastSummary.current < 30_000 || (retryDelay.current && now - lastPoll.current < retryDelay.current))) return;
+    const full = openBell || now - lastSummary.current >= SUMMARY_MS;
+    const params = new URLSearchParams({ mode: full ? 'summary' : 'events' });
+    if (cursor.current) {
+      params.set('since', cursor.current.time);
+      if (cursor.current.after) params.set('after', cursor.current.after);
+    }
+    const controller = new AbortController();
+    inFlight.current = controller;
+    lastPoll.current = now;
     try {
-      const data = await apiFetch<Feed>('/api/notifications' + (cursor.current ? `?since=${encodeURIComponent(cursor.current)}` : ''));
-      cursor.current = data.cursor;
-      setFeed(data);
+      const data = await apiFetch<FeedResponse>(`/api/notifications?${params}`, { signal: controller.signal });
+      if (controller.signal.aborted) return;
+      cursor.current = { time: data.cursor, after: data.after };
+      retryDelay.current = 0;
+      if (data.recent && data.reminders) lastSummary.current = Date.now();
+      setFeed(current => {
+        const reminders = data.reminders ?? current?.reminders;
+        if (!reminders) return current;
+        const recent = data.recent ?? (data.events.length
+          ? [...new Map([...(current?.recent ?? []), ...data.events].map(event => [event.id, event])).values()]
+            .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id)).slice(0, 15)
+          : current?.recent ?? []);
+        return { cursor: data.cursor, recent, reminders };
+      });
+      const newEvents = data.events.filter(event => !event.own);
       const { team, toasts } = settingsRef.current;
       if (team && toasts) {
-        if (data.events.length > 3) toast({ kind: 'info', title: `${data.events.length} novedades del equipo`, message: 'Abre las notificaciones para ver el detalle.' });
-        else for (const event of data.events) { const href = eventHref(event); toast({ kind: 'info', title: 'Novedad del equipo', message: describeEvent(event), action: href ? { label: 'Ver', href } : undefined }); }
+        if (newEvents.length > 3) toast({ kind: 'info', title: `${newEvents.length} novedades del equipo`, message: 'Abre las notificaciones para ver el detalle.' });
+        else for (const event of newEvents) { const href = eventHref(event); toast({ kind: 'info', title: 'Novedad del equipo', message: describeEvent(event), action: href ? { label: 'Ver', href } : undefined }); }
       }
       // Open screens refresh themselves when a teammate changes something they show (whatever the preferences).
-      for (const changed of new Set(data.events.map(event => event.module))) window.dispatchEvent(new CustomEvent('aj:remote-change', { detail: { module: changed } }));
-      if (data.events.some(event => event.module === 'documentos' || event.module === 'carpetas')) window.dispatchEvent(new CustomEvent('aj:documents-changed', { detail: { remote: true } }));
-    } catch (error) { if (error instanceof ApiError && (error.status === 401 || error.status === 403)) stopped.current = true; }
+      for (const changed of new Set(newEvents.map(event => event.module))) window.dispatchEvent(new CustomEvent('aj:remote-change', { detail: { module: changed } }));
+      if (newEvents.some(event => event.module === 'documentos' || event.module === 'carpetas')) window.dispatchEvent(new CustomEvent('aj:documents-changed', { detail: { remote: true } }));
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) stopped.current = true;
+      else retryDelay.current = Math.min(8 * POLL_MS, Math.max(2 * POLL_MS, retryDelay.current * 2));
+    } finally {
+      if (inFlight.current === controller) inFlight.current = null;
+    }
   }, [toast]);
   useEffect(() => {
+    function onActivity() {
+      const wasIdle = Date.now() - lastActivity.current >= IDLE_MS;
+      lastActivity.current = Date.now();
+      if (wasIdle) void poll();
+    }
+    lastActivity.current = Date.now();
     void poll();
     const timer = setInterval(() => void poll(), POLL_MS);
-    const onVisible = () => { if (document.visibilityState === 'visible') void poll(); };
+    const onVisible = () => { if (document.visibilityState === 'visible') { lastActivity.current = Date.now(); void poll(); } };
     document.addEventListener('visibilitychange', onVisible);
-    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', onVisible); };
+    window.addEventListener('pointerdown', onActivity);
+    window.addEventListener('keydown', onActivity);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('pointerdown', onActivity);
+      window.removeEventListener('keydown', onActivity);
+      if (inFlight.current) { inFlight.current.abort(); lastPoll.current = 0; }
+      inFlight.current = null;
+    };
   }, [poll]);
   useEffect(() => {
     if (!open) return;
@@ -89,6 +142,7 @@ export function NotificationCenter() {
   const canClear = Boolean(view && (view.events.length || view.showReminders));
   function toggle(event: MouseEvent) {
     if (open) { close(); return; }
+    void poll(true);
     const rect = bell.current!.getBoundingClientRect();
     // Keyboard activation (Enter/Space) reports no clicks: then move focus into the panel.
     focusFirst.current = event.detail === 0;
@@ -99,7 +153,8 @@ export function NotificationCenter() {
   function clear() {
     if (!feed || !view) return;
     const previous = { clearedAt: settings.clearedAt, clearedReminders: settings.clearedReminders };
-    update({ notifications: { clearedAt: feed.cursor, clearedReminders: view.reminderKey } });
+    const latest = feed.recent[0]?.createdAt ?? '';
+    update({ notifications: { clearedAt: latest > feed.cursor ? latest : feed.cursor, clearedReminders: view.reminderKey } });
     toast({ kind: 'success', title: 'Notificaciones limpiadas', message: 'Las novedades nuevas seguirán apareciendo aquí.', action: { label: 'Deshacer', onClick: () => update({ notifications: previous }) } });
   }
   const target = portalTarget();
