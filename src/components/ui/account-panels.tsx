@@ -21,7 +21,7 @@ export function AccountPanelsProvider({ role, children }: { role: Role; children
   const [panel, setPanel] = useState<{ kind: 'help' } | { kind: 'settings'; section: SettingsSection } | null>(null);
   const [used, setUsed] = useState({ help: false, settings: false });
   // The gradient theme is dark-based, so the quick switch shows as on and turning it off goes back to light.
-  const darkActive = useCallback(() => preferences.theme === 'dark' || preferences.theme === 'gradient' || (preferences.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches), [preferences.theme]);
+  const darkActive = useCallback(() => preferences.theme === 'dossier' || preferences.theme === 'dark' || preferences.theme === 'gradient' || (preferences.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches), [preferences.theme]);
   const value = useMemo<AccountPanels>(() => ({
     openHelp: () => { setUsed(current => ({ ...current, help: true })); setPanel({ kind: 'help' }); },
     openSettings: (section = 'apariencia') => { setUsed(current => ({ ...current, settings: true })); setPanel({ kind: 'settings', section }); },

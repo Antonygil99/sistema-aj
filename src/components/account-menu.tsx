@@ -12,8 +12,8 @@ export type AccountUser = { name: string; email: string; image: string | null; r
 // Sidebar account row (photo, name, email). Opens a small menu beside the sidebar with the role and account actions.
 // The menu is position: fixed and portaled out of the sticky sidebar (its own stacking context), so neither the
 // sidebar scroll nor positioned page content can cover it, also in compact mode.
-export function AccountMenu({ user, roleLabel }: { user: AccountUser; roleLabel: string }) {
-  const [place, setPlace] = useState<{ left: number; bottom: number } | null>(null);
+export function AccountMenu({ user, roleLabel, topbar = false }: { user: AccountUser; roleLabel: string; topbar?: boolean }) {
+  const [place, setPlace] = useState<{ left: number; bottom?: number; top?: number } | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const menuId = useId();
@@ -25,7 +25,7 @@ export function AccountMenu({ user, roleLabel }: { user: AccountUser; roleLabel:
     // Keyboard activation (Enter/Space) reports no clicks: then move focus into the menu.
     focusFirst.current = event.detail === 0;
     const rect = trigger.current!.getBoundingClientRect();
-    setPlace({ left: rect.right + 10, bottom: Math.max(8, window.innerHeight - rect.bottom) });
+    setPlace(topbar ? { left: Math.max(8, rect.right - 256), top: rect.bottom + 10 } : { left: rect.right + 10, bottom: Math.max(8, window.innerHeight - rect.bottom) });
   }
   useEffect(() => {
     if (!open) return;
@@ -47,7 +47,7 @@ export function AccountMenu({ user, roleLabel }: { user: AccountUser; roleLabel:
       <span className="sidebar-label account-name"><strong>{user.name}</strong><small>{user.email}</small></span>
       <ArrowRight2 className="sidebar-label account-chevron" aria-hidden="true"/>
     </button>
-    {place && portalTarget() ? createPortal(<div ref={panel} id={menuId} className="account-menu" style={{ left: place.left, bottom: place.bottom }}>
+    {place && portalTarget() ? createPortal(<div ref={panel} id={menuId} className="account-menu" style={place}>
       <div className="account-menu-header">
         <Avatar name={user.name} email={user.email} image={user.image} size={40}/>
         <div className="account-menu-identity"><strong>{user.name}</strong><span>{user.email}</span><small className="account-role">{roleLabel}</small></div>

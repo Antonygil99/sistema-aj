@@ -1,7 +1,7 @@
 'use client';
 import {RenewalAlertSettings} from './renewal-alert-settings';
 import { useEffect, useId, type ReactNode } from 'react';
-import { Setting2, Colorfilter, Monitor, Moon, Sun1 } from '@/components/icons';
+import { Folder2, Setting2, Colorfilter, Monitor, Moon, Sun1 } from '@/components/icons';
 import { assistantModels, providerLabels, type NotificationSettings, type Theme } from '@/modules/preferences';
 import { Modal } from './ui/modal';
 import { usePreferences } from './ui/preferences';
@@ -10,6 +10,7 @@ const themes: { value: Theme; label: string; Icon: typeof Sun1 }[] = [
   { value: 'light', label: 'Claro', Icon: Sun1 },
   { value: 'dark', label: 'Oscuro', Icon: Moon },
   { value: 'system', label: 'Según el dispositivo', Icon: Monitor },
+  { value: 'dossier', label: 'Dossier', Icon: Folder2 },
   { value: 'gradient', label: 'Gradiente', Icon: Colorfilter },
 ];
 type SwitchKey = keyof Pick<NotificationSettings, 'team' | 'toasts' | 'payments' | 'renewals' | 'followUps' | 'emailProspects' | 'emailClaims' | 'emailAgenda' | 'emailDigest'>;

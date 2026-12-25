@@ -7,7 +7,7 @@ export const viewOptions = {
   prospectos: ['board', 'list'],
   siniestros: ['board', 'list'],
 } as const;
-export const themeOptions = ['light', 'dark', 'system', 'gradient'] as const;
+export const themeOptions = ['light', 'dark', 'system', 'gradient', 'dossier'] as const;
 // Models the assistants can use (src/agents/server.ts reads the user's choice): light and inexpensive ones only,
 // from Anthropic and OpenAI. A stored choice that is no longer listed falls back to the default on read.
 export const assistantModels = [

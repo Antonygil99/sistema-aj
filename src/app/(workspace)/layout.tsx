@@ -4,6 +4,7 @@ import { WorkspaceShell } from '@/components/workspace-shell';
 import './theme.css';
 import './workspace.css';
 import './help.css';
+import './dossier.css';
 export const dynamic = 'force-dynamic';
 export default async function WorkspaceLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const user = await requireUser();

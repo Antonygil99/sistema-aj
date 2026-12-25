@@ -32,11 +32,13 @@ export function WorkspaceShell({ children, user, preferences }: { children: Reac
 // The theme attribute is server-rendered on the shell (no flash) and mirrored on <html> for what lives in <body>.
 function WorkspaceFrame({ children, user }: { children: ReactNode; user: AccountUser }) {
   const { preferences } = usePreferences();
+  const dossier = preferences.theme === 'dossier';
+  const palette = dossier ? 'dark' : preferences.theme;
   useEffect(() => {
     const root = document.documentElement;
-    root.dataset.theme = preferences.theme;
+    root.dataset.theme = palette;
     return () => { delete root.dataset.theme; };
-  }, [preferences.theme]);
+  }, [palette]);
   const pathname = usePathname();
   const [compact, setCompact] = useState(false);
   // After client-side navigation, move focus to the new content so keyboard and screen-reader users start there.
@@ -46,18 +48,18 @@ function WorkspaceFrame({ children, user }: { children: ReactNode; user: Account
     document.getElementById('workspace-content')?.focus({ preventScroll: true });
   }, [pathname]);
   const current = modules.find(item => pathname === `/crm/${item.slug}` || pathname.startsWith(`/crm/${item.slug}/`));
-  const title = current?.label ?? (pathname === '/usuarios' ? 'Usuarios y accesos' : pathname === '/logs' ? 'Registro de actividad' : pathname === '/agenda' ? 'Mi agenda' : pathname === '/avisos' ? 'Avisos a clientes' : pathname === '/asistentes' ? 'Asistentes' : pathname === '/whatsapp' ? 'WhatsApp' : pathname.startsWith('/importaciones') ? 'Importar contactos' : pathname.startsWith('/conexiones') ? 'Conexiones' : pathname === '/novedades' ? 'Novedades' : pathname.startsWith('/tramites') ? 'Trámites' : 'Resumen');
+  const title = current?.label ?? (pathname === '/recursos' ? 'Recursos' : pathname === '/revision' ? 'Por revisar' : pathname === '/usuarios' ? 'Usuarios y accesos' : pathname === '/logs' ? 'Registro de actividad' : pathname === '/agenda' ? 'Mi agenda' : pathname === '/avisos' ? 'Avisos a clientes' : pathname === '/asistentes' ? 'Asistentes' : pathname === '/whatsapp' ? 'WhatsApp' : pathname.startsWith('/importaciones') ? 'Importar contactos' : pathname.startsWith('/conexiones') ? 'Conexiones' : pathname === '/novedades' ? 'Novedades' : pathname.startsWith('/tramites') ? 'Trámites' : 'Resumen');
   // The gradient theme is the minimal one: icon-only sidebar with tooltips, so it is always compact.
-  const iconsOnly = compact || preferences.theme === 'gradient';
-  return <div className={`shell workspace${iconsOnly ? ' is-compact' : ''}`} data-theme={preferences.theme}><ToastProvider><ConfirmProvider><UploadProvider><TourProvider role={user.role}><AccountPanelsProvider role={user.role}>
+  const iconsOnly = dossier || compact || preferences.theme === 'gradient';
+  return <div className={`shell workspace${iconsOnly ? ' is-compact' : ''}`} data-theme={palette} data-layout={dossier ? 'dossier' : undefined}><ToastProvider><ConfirmProvider><UploadProvider><TourProvider role={user.role}><AccountPanelsProvider role={user.role}>
     <a href="#workspace-content" className="workspace-skip">Ir al contenido</a>
     <aside className="workspace-sidebar">
       <div className="sidebar-brand-row"><Link href="/" className="workspace-brand" aria-label="Sistema AJ, inicio"><span className="workspace-mark">aj</span><span className="sidebar-label brand-wordmark">Sistema AJ<small>Tu espacio de trabajo</small></span></Link><button className="sidebar-toggle" aria-label={compact ? 'Ampliar menú' : 'Contraer menú'} aria-expanded={!compact} onClick={() => setCompact(value => !value)}>{compact ? <SidebarRight/> : <SidebarLeft/>}</button></div>
       <WorkspaceNavigation key={pathname} role={user.role}/>
-      <div className="sidebar-account"><AccountMenu user={user} roleLabel={roles[user.role]}/></div>
+      {!dossier && <div className="sidebar-account"><AccountMenu user={user} roleLabel={roles[user.role]}/></div>}
     </aside>
     {/* Outside the main panel so it can sit in the topbar on desktop and beside the brand on phones (CSS places it). */}
-    <div className="workspace-access"><span className="access-dot"/><span className="access-label">Acceso privado</span><NotificationCenter/><CommandSearch role={user.role}/></div>
+    <div className="workspace-access"><span className="access-dot"/><span className="access-label">Acceso privado</span><NotificationCenter/><CommandSearch role={user.role}/>{dossier && <AccountMenu user={user} roleLabel={roles[user.role]} topbar/>}</div>
     <div className="main workspace-main"><header className="workspace-topbar"><div className="workspace-breadcrumb"><Link href="/">Espacio AJ</Link><ArrowRight3 aria-hidden="true"/><span>{title}</span></div></header><main id="workspace-content" tabIndex={-1} className="workspace-content">{children}</main><footer className="workspace-footer"><span>Sistema AJ</span><Link href="/novedades">Novedades y mejoras</Link><span>Seguros, relaciones y seguimiento.</span></footer></div>
     <MobileNav groups={groups} user={{ ...user, roleLabel: roles[user.role] }}/>
     </AccountPanelsProvider></TourProvider></UploadProvider></ConfirmProvider></ToastProvider><TooltipLayer/><div id="workspace-portal" className="workspace-portal"/>
