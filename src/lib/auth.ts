@@ -46,7 +46,7 @@ function createAuth() {
     verification: { modelName: 'authVerification' },
     rateLimit: { enabled: true, storage: 'database', modelName: 'authRateLimit', window: 60, max: 60, customRules: {'/oauth2/register':{window:3600,max:10},'/oauth2/token':{window:60,max:30}} },
     socialProviders: {
-      google: { clientId: process.env.GOOGLE_CLIENT_ID!, clientSecret: process.env.GOOGLE_CLIENT_SECRET!, prompt: 'select_account', accessType: 'online', includeGrantedScopes: true },
+      google: { clientId: process.env.GOOGLE_CLIENT_ID!, clientSecret: process.env.GOOGLE_CLIENT_SECRET!, accessType: 'online', includeGrantedScopes: true },
     },
     databaseHooks: {
       user: { create: { before: async user => { await assertAccess(user.email, user.emailVerified); return { data: { ...user, email: normalizeEmail(user.email) } }; } }, update: { before: async data => { if(data.email !== undefined) { if(!data.emailVerified) throw new APIError('FORBIDDEN', { message: 'El correo debe estar verificado.' }); await assertAccess(data.email, data.emailVerified); } return { data }; } } },

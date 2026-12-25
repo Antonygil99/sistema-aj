@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ArrowRight3, SidebarLeft, SidebarRight } from '@/components/icons';
+import { rememberAfterLogin } from '@/lib/login-profile';
 import { modules, type ModuleSlug } from '@/modules/catalog';
 import { WorkspaceNavigation } from './workspace-navigation';
 import { AccountMenu, type AccountUser } from './account-menu';
@@ -25,6 +26,7 @@ const groups: { label: string; slugs: ModuleSlug[] }[] = [
 ];
 const roles = { USER: 'Usuario', ADMIN: 'Administrador', SUPERADMIN: 'Superadmin' };
 export function WorkspaceShell({ children, user, preferences }: { children: ReactNode; user: AccountUser; preferences: Preferences }) {
+  useEffect(() => { rememberAfterLogin(user); }, [user]);
   return <BrokerScopeProvider actor={user}><PreferencesProvider initial={preferences}><WorkspaceFrame user={user}>{children}</WorkspaceFrame></PreferencesProvider></BrokerScopeProvider>;
 }
 // The theme attribute is server-rendered on the shell (no flash) and mirrored on <html> for what lives in <body>.
