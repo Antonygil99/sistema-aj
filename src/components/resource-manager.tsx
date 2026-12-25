@@ -23,6 +23,7 @@ import { useToast } from './ui/toast';
 import { gsap, isMobile, prefersReducedMotion, riseIn } from './ui/motion';
 import { useDrag } from './ui/use-drag';
 import { initials, teammateLabel, useTeam, type Teammate } from './ui/use-team';
+import { moduleIcons } from './module-icons';
 import { usePreferences } from './ui/preferences';
 import { isViewKey } from '@/modules/preferences';
 import { productLineLabels } from '@/modules/resources/config';
@@ -66,7 +67,9 @@ export function ResourceManager({ slug, initial, canEdit, canDelete, initialQuer
   const listRef = useRef<HTMLDivElement>(null),savedInEditor=useRef(false);
   const fieldLabels = Object.fromEntries(config.fields.map(field => [field.name, field.label]));
   const [view, setView] = useState<'list' | 'board'>(config.board ? initialView : 'list');
-  const { update: updatePreferences } = usePreferences();
+  const { update: updatePreferences, preferences } = usePreferences();
+  const dossier=preferences.theme==='dossier';
+  const RowIcon=moduleIcons[slug];
   const chooseView = (next: 'list' | 'board') => { setView(next); if (isViewKey(slug)) updatePreferences({ views: { [slug]: next } }); };
   const load = useCallback(async (nextSkip: number, filters: Filters, quiet = false, take = PAGE) => {
     if (!quiet) setLoading(true);
@@ -233,29 +236,36 @@ export function ResourceManager({ slug, initial, canEdit, canDelete, initialQuer
     <form className="resource-filters" onSubmit={event => { event.preventDefault(); void load(0, { ...draft, q: draft.q.trim() }, false, boardTake); }}>
       <label className="search-field"><SearchNormal1 aria-hidden="true"/><span className="sr-only">Buscar</span><input type="search" value={draft.q} placeholder={config.searchHint} maxLength={100} onChange={event => setDraft({ ...draft, q: event.target.value })}/></label>
       {['prospectos','polizas','cotizaciones','productos'].includes(slug)?<label className="sr-label"><span className="sr-only">Ramo</span><Select value={draft.line} onChange={event=>{const next={...draft,line:event.target.value};setDraft(next);void load(0,next);}}><option value="">Todos los ramos</option>{(slug==='productos'?Object.keys(productLineLabels):actorLines(actor)).map(line=><option key={line} value={line}>{productLineLabels[line as keyof typeof productLineLabels]}</option>)}</Select></label>:null}
-      {config.statuses && !(config.board && view === 'board') ? <label className="sr-label"><span className="sr-only">Estado</span><Select value={draft.status} onChange={event => { const next = { ...draft, status: event.target.value }; setDraft(next); void load(0, next); }}><option value="">Todos los estados</option>{Object.entries(config.statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select></label> : null}
+      {config.statuses && !(config.board && view === 'board') && (!dossier||config.board) ? <label className="sr-label"><span className="sr-only">Estado</span><Select value={draft.status} onChange={event => { const next = { ...draft, status: event.target.value }; setDraft(next); void load(0, next); }}><option value="">Todos los estados</option>{Object.entries(config.statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</Select></label> : null}
       <button className="button button-soft" disabled={loading}>Buscar</button>
       <button type="button" className="icon-button" aria-label="Actualizar listado" disabled={loading} onClick={() => void load(skip, applied, false, boardTake)}><Refresh2 aria-hidden="true" className={loading ? 'is-spinning' : ''}/></button>
     </form>
+    {dossier&&config.statuses&&!config.board&&<div className="aj-states" role="group" aria-label="Filtrar por estado">
+      {[['','Todos'],...Object.entries(config.statuses)].map(([status,label])=><button key={status} disabled={loading} type="button" aria-pressed={applied.status===status} onClick={()=>{
+        const next={...draft,status};setDraft(next);void load(0,next);
+      }}>{label}</button>)}
+    </div>}
     <div ref={listRef} className="resource-list" aria-busy={loading}>
       {config.board && view === 'board' && !applied.archived ? <>
         <div className="delivery-board pipeline-board">{config.board.columns.filter(column=>!config.board?.legacy?.includes(column)||page.data.some(row=>row.status===column)).map(column => { const items = page.data.filter(row => row.status === column); return <section key={column} className="delivery-column" data-tone={config.statusTones?.[column]??'neutral'} aria-label={`${config.statuses?.[column] ?? column}: ${items.length}`}>
           <header><strong>{config.statuses?.[column] ?? column}</strong><span className="delivery-count">{items.length}</span></header>
           <div className="delivery-column-body">{items.map(row => { const progress = config.progress?.(row); const index = config.board!.columns.indexOf(column); const next = slug==='prospectos'?nextStages(String(row.status)):slug==='siniestros'?nextClaimStages(String(row.status),(row.policy as Record<string,unknown>|undefined)?.line):config.board!.columns[index + 1]?[config.board!.columns[index + 1]]:[]; const policyOwner=(row.policy as Record<string,unknown>|undefined)?.ownerEmail; const owner = typeof row.ownerEmail === 'string' ? row.ownerEmail : typeof policyOwner==='string'?policyOwner:null; return <article key={row.id} className="delivery-card pipeline-card">
             <button type="button" className="pipeline-card-main" onClick={() => openEditor(row)}>
-              <span className="delivery-card-top"><span className="delivery-card-title"><strong>{config.title(row)}</strong><small>{config.columns[0].detail?.(row) || config.columns[1]?.value(row)}</small></span><span className="delivery-owner" title={teammateLabel(team, owner)}>{owner ? initials(teammateLabel(team, owner)) : '—'}</span></span>
+              <span className="delivery-card-top"><span className="delivery-card-title"><strong>{config.title(row)}</strong><small>{config.columns[0].detail?.(row) || config.columns[1]?.value(row)}</small>
+                {dossier&&slug==='siniestros'&&<small className="aj-case">{[config.columns[1].detail?.(row),config.columns[1].value(row),config.columns[2].value(row)].filter(Boolean).join(' · ')}</small>}
+                {dossier&&slug==='prospectos'&&config.columns[1].value(row)&&<small className="aj-case">{config.columns[1].value(row)}</small>}</span><span className="delivery-owner" title={teammateLabel(team, owner)}>{owner ? initials(teammateLabel(team, owner)) : '—'}</span></span>
               {progress ? <><span className="delivery-progress" aria-hidden="true"><i style={{ width: `${Math.round(progress.done / progress.total * 100)}%` }}/></span><span className="delivery-card-meta">{progress.label}</span></> : null}
             </button>
             {canEditRow(row) ? next.map(target=><button key={target} type="button" disabled={advancing} className="text-button pipeline-advance" onClick={() => void advance(row, target)}>Pasar a {config.statuses?.[target] ?? target}<ArrowRight aria-hidden="true"/></button>) : null}
-          </article>; })}{!items.length ? <p className="delivery-empty">Nadie en esta etapa</p> : null}</div>
+          </article>; })}{!items.length ? <p className="delivery-empty">{slug==='siniestros'?'Sin casos en esta etapa':'Nadie en esta etapa'}</p> : null}</div>
         </section>; })}</div>
         <p className="lead-small">{config.board.hidden}</p>
       </>
       : page.data.length && config.layout === 'cards' ? <div className="catalog-grid">{page.data.map(row => <CatalogCard key={row.id} row={row} config={config} team={team} canEdit={canEditRow(row)} {...actions(row)}/>)}</div>
       : page.data.length ? <>
-        <div className="table-wrap resource-table"><table><thead><tr>{config.columns.map(column => <th key={column.label}>{column.label}</th>)}{config.statuses ? <th>Estado</th> : null}<th><span className="sr-only">Acciones</span></th></tr></thead>
-          <tbody>{page.data.map(row => { const status = statusOf(row); const act = actions(row); return <tr key={row.id} data-row>
-            {config.columns.map((column, index) => <td key={column.label}>{index === 0 ? <button type="button" className="row-link" onClick={act.edit}>{column.value(row) || '—'}</button> : column.value(row) || '—'}{column.detail?.(row) ? <small>{column.detail(row)}</small> : null}</td>)}
+        <div className="table-wrap resource-table"><table><thead><tr>{config.columns.map(column => <th key={column.label} data-field={column.label}>{column.label}</th>)}{config.statuses ? <th>Estado</th> : null}<th><span className="sr-only">Acciones</span></th></tr></thead>
+          <tbody>{page.data.map(row => { const status = statusOf(row); const act = actions(row); return <tr key={row.id} data-row data-status={String(row.status??'')}>
+            {config.columns.map((column, index) => <td key={column.label} data-field={column.label}>{index === 0 ? <button type="button" className="row-link" onClick={act.edit}>{dossier&&<span className="aj-row-symbol" aria-hidden="true">{slug==='clientes'||slug==='prospectos'?initials(config.title(row)):<RowIcon size={16}/>}</span>}{column.value(row) || '—'}</button> : column.value(row) || '—'}{column.detail?.(row) ? <small>{column.detail(row)}</small> : null}</td>)}
             {status ? <td><StatusPill label={status.label} tone={status.tone}/></td> : null}
             <td className="row-actions"><button type="button" className="icon-button" aria-label={`${canEditRow(row) && !row.archivedAt ? 'Editar' : 'Ver'} ${config.title(row)}`} onClick={act.edit}>{canEditRow(row) && !row.archivedAt ? <Edit2 aria-hidden="true"/> : <Eye aria-hidden="true"/>}</button>
               {canEditRow(row) ? <button type="button" className="icon-button" aria-label={`${row.archivedAt ? 'Restaurar' : 'Archivar'} ${config.title(row)}`} onClick={act.archive}>{row.archivedAt ? <ArrowRotateLeft aria-hidden="true"/> : <Archive aria-hidden="true"/>}</button> : null}

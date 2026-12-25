@@ -1,0 +1,66 @@
+.workspace .aj-board{--cal:var(--tile,var(--surface));--mark:var(--rose,var(--accent));margin-block:22px;min-width:0;color:var(--text);font-size:13px}
+.workspace .aj-board :is(button,label,summary),.workspace .aj-agenda-extra summary{cursor:pointer}
+.workspace .aj-board button:disabled{cursor:wait;opacity:.65}
+.workspace :is(.aj-cal-tools,.aj-period,.aj-views){display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.workspace .aj-cal-tools{margin-bottom:18px;gap:10px}
+.workspace .aj-period{margin-right:auto}
+.workspace .aj-period h2,.workspace .aj-day h3{font-size:19px;font-weight:600;margin:0 6px;line-height:1.3}
+.workspace :is(.aj-period h2,.aj-day h3)::first-letter{text-transform:uppercase}
+.workspace .aj-views{background:var(--surface-2);padding:4px;border-radius:11px;gap:2px}
+.workspace :is(.aj-period,.aj-views) button{display:grid;place-items:center;background:transparent;color:var(--text);min-height:32px;min-width:32px;border:none;border-radius:8px;font:inherit;padding:4px}
+.workspace .aj-period .text-button,.workspace .aj-views button{padding:5px 14px}
+.workspace .aj-period button{border:1px solid var(--line);height:38px}
+.workspace .aj-board svg{width:17px;height:17px;flex:none}
+.workspace :is(.aj-period,.aj-views) button:hover,.workspace .aj-views [aria-pressed=true]{background:var(--surface);box-shadow:0 1px 6px #0002}
+.workspace .aj-views [aria-pressed=true]{font-weight:600;color:var(--mark)}
+.workspace .aj-cal-layout{display:grid;grid-template-columns:180px minmax(0,1fr);gap:22px}
+.workspace .aj-cal-filters fieldset{display:flex;flex-direction:column;gap:12px;border:0;margin:0 0 20px;padding:0 0 20px;min-width:0;border-bottom:1px solid var(--line)}
+.workspace .aj-cal-filters legend{font-weight:600;margin-bottom:14px;padding:0}
+.workspace .aj-cal-filters label{display:flex;gap:9px;align-items:center;line-height:1.5;font-size:13px;color:var(--text);overflow-wrap:anywhere}
+.workspace .aj-cal-filters input[type=checkbox]{accent-color:var(--person,var(--mark));margin:0;width:16px;height:16px;cursor:pointer;flex:none}
+.workspace .aj-cal-filters details{margin-top:16px;font-size:12px;line-height:1.55}
+.workspace .aj-cal-filters summary,.workspace .aj-agenda-extra>summary{font-weight:600}
+.workspace .aj-cal-body>[role]{margin:0 0 12px;padding:10px 14px;background:var(--surface-2);border-radius:10px}
+.workspace .aj-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));background:var(--line);gap:1px;border-radius:14px;border:1px solid var(--line);overflow:hidden}
+.workspace .aj-days>span{padding:10px 4px;text-align:center;background:var(--surface-2);font-size:12px;color:var(--muted);font-weight:600}
+.workspace .aj-days .aj-cell{display:flex;flex-direction:column;align-items:stretch;gap:3px;text-align:left;background:var(--cal);color:var(--text);border:0;border-radius:0;padding:5px;min-width:0;min-height:110px;font:inherit;font-variant-numeric:tabular-nums}
+.workspace .aj-days.aj-week .aj-cell{min-height:285px;max-height:460px;overflow-y:auto}
+.workspace .aj-cell[data-outside=true]{background:color-mix(in srgb,var(--surface-2) 55%,var(--cal));color:var(--muted)}
+.workspace .aj-cell:is(:hover,[aria-pressed=true]){background:color-mix(in srgb,var(--mark) 7%,var(--cal))}
+.workspace .aj-days .aj-cell:is(:focus-visible,[aria-pressed=true]){outline:2px solid var(--mark);outline-offset:-2px}
+.workspace .aj-cell>span:first-child{width:26px;height:26px;flex:none;display:grid;place-items:center;border-radius:50%;align-self:center}
+.workspace .aj-cell[aria-current=date]>span:first-child{background:var(--mark);color:var(--accent-ink);font-weight:600}
+.workspace .aj-board .aj-strip{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px;line-height:20px;padding:0 5px;flex:none;background:color-mix(in srgb,var(--person) 18%,var(--cal));color:var(--text);border-left:3px solid var(--person);border-radius:4px}
+.workspace .aj-cell small{padding-left:4px;font-size:11px}
+.workspace .aj-cell b,.workspace .aj-filter-toggle,.workspace .aj-day-panel .aj-day h3{display:none}
+.workspace .aj-day-panel,.workspace .aj-day-panel .aj-day{margin:0}
+.workspace .aj-day{margin-top:22px}
+.workspace .aj-day h3{font-size:16px;margin:0 0 10px}
+.workspace .aj-event{display:flex;align-items:center;gap:14px;padding:12px 14px;margin-bottom:5px;border-radius:9px;background:var(--cal);border-left:4px solid var(--person);color:var(--text);text-decoration:none}
+.workspace a.aj-event:hover{background:var(--surface-2)}
+.workspace .aj-event time{width:105px;flex:none;font-variant-numeric:tabular-nums;font-size:12px}
+.workspace .aj-event span{flex:1;overflow-wrap:anywhere}
+.workspace .aj-event small{display:block;margin-top:4px;color:var(--muted)}
+.workspace .aj-agenda-extra{border-top:1px solid var(--line);padding-block:16px}
+.workspace .aj-agenda-extra>summary{margin-bottom:14px}
+@media(max-width:1080px){
+ .workspace .aj-cal-layout{grid-template-columns:minmax(0,1fr);gap:12px}
+ .workspace .aj-cal-filters fieldset{flex-flow:row wrap;gap:10px 16px;margin-bottom:10px;padding-bottom:10px}
+ .workspace .aj-cal-filters legend{margin-bottom:8px}
+ .workspace .aj-cal-filters details{margin-top:6px}
+}
+@media(max-width:760px){
+ .workspace .aj-period{width:100%}
+ .workspace .aj-period h2{font-size:16px;margin:0}
+ .workspace .aj-views button{padding:5px 9px}
+ .workspace .aj-board .aj-days .aj-cell{min-height:64px;padding:4px 1px;align-items:center}
+ .workspace .aj-board .aj-cell :is(.aj-strip,small){display:none}
+ .workspace .aj-board .aj-cell b{display:flex;align-items:center;gap:2px;color:var(--muted)}
+ .workspace .aj-cell b i{width:6px;height:6px;background:var(--person);border-radius:50%}
+ .workspace .aj-cal-filters[data-visible=false]{display:none}
+ .workspace .aj-filter-toggle{display:flex;align-items:center;justify-content:space-between;font:inherit;color:var(--text);background:var(--cal);border:1px solid var(--line);border-radius:9px;padding:12px}
+ .workspace .aj-filter-toggle:after{content:"⌄"}
+ .workspace .aj-filter-toggle[aria-expanded=true]:after{transform:rotate(180deg)}
+ .workspace .aj-event{gap:8px;padding:10px 8px}
+ .workspace .aj-event time{width:74px}
+}

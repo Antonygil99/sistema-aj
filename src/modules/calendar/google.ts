@@ -30,10 +30,10 @@ export function eventBody(input: Omit<MeetingInput, 'requestId'>, googleId: stri
   };
 }
 export function calendarGoogle(token: string, transport: typeof fetch = fetch) {
-  const base = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
-  async function call(path: string, method = 'GET', body?: unknown, timeout = 15000) {
+  const base = 'https://www.googleapis.com/calendar/v3/calendars/';
+  async function call(path: string, method = 'GET', body?: unknown, timeout = 15000, calendar = 'primary') {
     let response: Response;
-    try { response = await transport(base + path, { method, headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(timeout), cache: 'no-store' }); }
+    try { response = await transport(base + encodeURIComponent(calendar) + '/events' + path, { method, headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(timeout), cache: 'no-store' }); }
     catch { throw new CalendarError('CALENDAR_UNAVAILABLE', 503); }
     const data = response.status === 204 ? null : await response.json().catch(() => null);
     if (!response.ok) {
@@ -52,6 +52,22 @@ export function calendarGoogle(token: string, transport: typeof fetch = fetch) {
     return data;
   }
   return {
+    // Only invoked with primary or the server's verified team roster. Never use a broker's token here.
+    async listWindow(calendar: string, from: Date, to: Date) {
+      const params = new URLSearchParams({ timeMin: from.toISOString(), timeMax: to.toISOString(),
+        singleEvents: 'true', orderBy: 'startTime', maxResults: '1000', timeZone: calendarTimeZone,
+        fields: 'nextPageToken,items(id,summary,status,start,end,htmlLink,visibility,extendedProperties/private)' });
+      const schema = z.object({ nextPageToken: z.string().optional(),
+        items: z.array(googleEventSchema.extend({visibility:z.string().optional()})).default([]) });
+      const events: z.infer<typeof schema>['items'] = [];
+      for (let page=0;page<3;page++) {
+        const result = schema.parse(await call('?' + params.toString(), 'GET', undefined, 6000, calendar));
+        events.push(...result.items);
+        if (!result.nextPageToken) return { events, partial:false };
+        params.set('pageToken',result.nextPageToken);
+      }
+      return { events, partial:true };
+    },
     async syncPayment(id: string, input: RenewalEventBody): Promise<GoogleEvent> { return this.syncRenewal(id, input, 'payment'); },
     async cancelPayment(id: string) { return this.cancelRenewal(id, 'payment'); },
     async syncRenewal(id: string, input: RenewalEventBody, kind: 'renewal' | 'payment' = 'renewal'): Promise<GoogleEvent> {

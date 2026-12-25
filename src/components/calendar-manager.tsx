@@ -1,4 +1,5 @@
 'use client';
+import { CalendarBoard } from './calendar-board';
 import { CalendarRenewals } from './calendar-renewals';
 import {Select} from '@/components/ui/select';
 
@@ -13,11 +14,12 @@ import { calendarInputToIso, localCalendarInput, type CalendarEntry, type Calend
 
 const formatDate = new Intl.DateTimeFormat('es-MX', { timeZone: 'America/Mexico_City', dateStyle: 'medium', timeStyle: 'short' });
 type Draft = { title: string; description: string; location: string; start: string; end: string; attendees: string; reminder: string; reminderMethod: 'popup' | 'email'; googleMeet: boolean; notifyGuests: boolean; activityId: string };
-function newDraft(activity?: CalendarOverview['activities'][number]): Draft {
-  const start = activity?.dueDate ? `${activity.dueDate.slice(0, 10)}T09:00` : localCalendarInput(new Date(Date.now() + 3600000).toISOString());
+function newDraft(activity?: CalendarOverview['activities'][number],day?:string): Draft {
+  const start = day ? day+'T09:00' : activity?.dueDate ? `${activity.dueDate.slice(0, 10)}T09:00` : localCalendarInput(new Date(Date.now() + 3600000).toISOString());
   return { title: activity?.title ?? '', description: '', location: '', start, end: localCalendarInput(new Date(new Date(calendarInputToIso(start)).getTime() + 30 * 60000).toISOString()), attendees: '', reminder: '30', reminderMethod: 'popup', googleMeet: false, notifyGuests: false, activityId: activity?.id ?? '' };
 }
-export function CalendarManager({ initial, connectionResult }: { initial: CalendarOverview; connectionResult?: string }) {
+export function CalendarManager({ initial, connectionResult,team,today }: { team:boolean; today:string; initial: CalendarOverview; connectionResult?: string }) {
+  const [revision,setRevision]=useState(0);
   const [data, setData] = useState(initial);
   const [view, setView] = useState<'upcoming' | 'history'>('upcoming');
   const [busy, setBusy] = useState(false);
@@ -32,15 +34,15 @@ export function CalendarManager({ initial, connectionResult }: { initial: Calend
   function fail(error: unknown) { const message = error instanceof Error ? error.message : 'No se pudo completar la acción.'; setError(message); toast({ kind: 'error', title: 'Revisa tu agenda', message }); }
   async function reload(nextView = view) {
     const result = await apiFetch<{ data: CalendarOverview }>(`/api/calendar?view=${nextView}`);
-    setData(result.data); setView(nextView);
+    setData(result.data); setView(nextView); setRevision(value=>value+1);
   }
   async function action(task: () => Promise<void>) {
     setBusy(true); setError('');
     try { await task(); } catch (error) { fail(error); } finally { setBusy(false); }
   }
-  async function connect() {
+  async function connect(shared=false) {
     await action(async () => {
-      const result = await apiFetch<{ url: string }>('/api/calendar/connect', { method: 'POST' });
+      const result = await apiFetch<{ url: string }>('/api/calendar/connect'+(shared?'?shared=1':''), { method: 'POST' });
       const url = new URL(result.url);
       if (url.protocol !== 'https:' || url.hostname !== 'accounts.google.com') throw new Error('No se pudo abrir la autorización de Google.');
       window.location.assign(url.toString());
@@ -50,7 +52,7 @@ export function CalendarManager({ initial, connectionResult }: { initial: Calend
     if (!await confirm({ title: 'Desconectar Google Calendar', message: 'Sistema AJ dejará de acceder a tu calendario. Tus eventos seguirán en Google y podrás volver a conectar la misma cuenta.', confirmLabel: 'Desconectar' })) return;
     await action(async () => { await apiFetch('/api/calendar', { method: 'DELETE' }); setData(current => ({ ...current, connected: false })); toast({ kind: 'success', title: 'Calendario desconectado' }); });
   }
-  function open(activity?: CalendarOverview['activities'][number]) { const next = newDraft(activity); initialDraft.current = next; setDraft(next); submission.current = null; setRetrying(false); setError(''); setEditing(true); }
+  function open(activity?: CalendarOverview['activities'][number],day?:string) { const next = newDraft(activity,day===today?undefined:day); initialDraft.current = next; setDraft(next); submission.current = null; setRetrying(false); setError(''); setEditing(true); }
   async function closeMeeting() {
     if (busy) return;
     if (!submission.current && draft && JSON.stringify(draft) !== JSON.stringify(initialDraft.current) && !await confirm({ title: 'Cerrar sin crear la reunión', message: 'Los datos de este formulario aún no se han guardado.', confirmLabel: 'Descartar borrador' })) return;
@@ -79,7 +81,7 @@ export function CalendarManager({ initial, connectionResult }: { initial: Calend
         throw error;
       }
       setData(current => ({ ...current, entries: [...current.entries.filter(entry => entry.id !== result.data.id), result.data].sort((a, b) => a.startAt.localeCompare(b.startAt)) }));
-      setEditing(false); submission.current = null; setRetrying(false);
+      setRevision(value=>value+1); setEditing(false); submission.current = null; setRetrying(false);
       toast({ kind: 'success', title: 'Reunión creada en Google Calendar', message: result.data.googleMeet && !result.data.meetUrl ? 'El enlace de Meet está en preparación. Usa «Actualizar desde Google» en unos segundos.' : undefined });
     });
   }
@@ -91,17 +93,20 @@ export function CalendarManager({ initial, connectionResult }: { initial: Calend
     await action(async () => { await apiFetch(`/api/calendar/events/${entry.id}`, { method: 'POST', json: { action: task } }); await reload(); });
   }
   return <>
+    {connectionResult==='connected'&&<p role="status" className="notice">Google Calendar conectado.</p>}
+    {['denied','reconnect'].includes(connectionResult??'')&&<p role="alert" className="notice">La conexión no se completó. Vuelve a autorizar Calendar con la cuenta que usas en AJ.</p>}
+    <CalendarBoard today={today} team={team} connected={data.connected} busy={busy} revision={revision} create={day=>open(undefined,day)} connect={shared=>void connect(shared)}/>
+    <details className="aj-agenda-extra" open={!!connectionResult||!!error||undefined}>
+    <summary>Conexión con Google, sincronización e historial de reuniones</summary>
     <section className="document-panel calendar-connection" aria-label="Conexión con Google Calendar"><Image className="calendar-connection-logo" src="/brands/google-calendar.svg" width={36} height={36} alt="Google Calendar"/><div><h2>{data.connected ? 'Google Calendar conectado' : 'Conecta tu Google Calendar'}</h2><p>{data.email} · Calendario principal</p><p className="lead-small">Los eventos se guardan en tu cuenta. Aquí se muestran las reuniones creadas desde Sistema AJ.</p></div><div className="calendar-connection-actions">
       <button type="button" className="button" disabled={busy} onClick={() => void connect()}>{data.connected ? 'Renovar conexión' : 'Conectar Google Calendar'}</button>
       {data.connected ? <button type="button" className="text-button" disabled={busy} onClick={() => void disconnect()}>Desconectar</button> : null}
     </div></section>
-    {connectionResult === 'connected' ? <p className="notice" role="status">Tu calendario quedó conectado. Ya puedes crear reuniones y recordatorios.</p> : null}
-    {['denied', 'reconnect'].includes(connectionResult ?? '') ? <p className="notice" role="alert">La conexión no se completó. Vuelve a conectar y autoriza el permiso de Calendar con la misma cuenta con la que entras al CRM.</p> : null}
     {error && !editing ? <p className="notice" role="alert">{error}</p> : null}
     <CalendarRenewals connected={data.connected}/><div className="resource-toolbar"><span className="resource-count">Hora de Ciudad de México · Hasta 50 reuniones</span><button type="button" className="text-button" disabled={busy} onClick={() => void action(() => reload())}><Refresh2 aria-hidden="true"/>Actualizar</button><button type="button" className="button" disabled={busy || !data.connected} onClick={() => open()}><Add aria-hidden="true"/>Nueva reunión</button></div>
     <div className="resource-filters"><label>Mostrar<Select value={view} disabled={busy} onChange={event => void action(() => reload(event.target.value as typeof view))}><option value="upcoming">Próximas y pendientes</option><option value="history">Historial</option></Select></label></div>
     <div className="table-wrap"><table><caption className="sr-only">Reuniones de tu agenda</caption><thead><tr><th>Reunión</th><th>Horario (CDMX)</th><th>Recordatorio</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>
-      {data.entries.map(entry => <tr key={entry.id}><td><strong>{entry.title}</strong>{entry.location ? <><br/><small>{entry.location}</small></> : null}{entry.attendees.length ? <><br/><small>{entry.attendees.length} invitado{entry.attendees.length === 1 ? '' : 's'}</small></> : null}</td><td>{formatDate.format(new Date(entry.startAt))}<br/><small>Hasta {formatDate.format(new Date(entry.endAt))}</small></td><td>{entry.useDefaultReminders ? 'Seg?n tu Google Calendar' : entry.reminderMinutes === null ? 'Sin recordatorio' : `${entry.reminderMinutes} min antes · ${entry.reminderMethod === 'email' ? 'Correo' : 'Notificación'}`}</td><td>{({ FAILED: 'No se cre?', PENDING: 'Pendiente de crear', SYNCED: 'En Google Calendar', CANCEL_PENDING: 'Cancelación pendiente', CANCELLED: 'Cancelada' } as Record<string, string>)[entry.status] ?? entry.status}</td><td className="calendar-row-actions">
+      {data.entries.map(entry => <tr key={entry.id}><td><strong>{entry.title}</strong>{entry.location ? <><br/><small>{entry.location}</small></> : null}{entry.attendees.length ? <><br/><small>{entry.attendees.length} invitado{entry.attendees.length === 1 ? '' : 's'}</small></> : null}</td><td>{formatDate.format(new Date(entry.startAt))}<br/><small>Hasta {formatDate.format(new Date(entry.endAt))}</small></td><td>{entry.useDefaultReminders ? 'Según tu Google Calendar' : entry.reminderMinutes === null ? 'Sin recordatorio' : `${entry.reminderMinutes} min antes · ${entry.reminderMethod === 'email' ? 'Correo' : 'Notificación'}`}</td><td>{({ FAILED: 'No se creó', PENDING: 'Pendiente de crear', SYNCED: 'En Google Calendar', CANCEL_PENDING: 'Cancelación pendiente', CANCELLED: 'Cancelada' } as Record<string, string>)[entry.status] ?? entry.status}</td><td className="calendar-row-actions">
         {entry.status === 'SYNCED' && entry.googleUrl ? <a className="text-button" href={entry.googleUrl} target="_blank" rel="noopener noreferrer">Ver / editar en Google</a> : null}
         {entry.status === 'SYNCED' && entry.meetUrl ? <a className="text-button" href={entry.meetUrl} target="_blank" rel="noopener noreferrer">Entrar a Meet</a> : null}
         {data.connected && entry.status === 'SYNCED' ? <><button className="text-button" disabled={busy} onClick={() => void eventAction(entry, 'refresh')}>Actualizar desde Google</button><button className="text-button is-danger" disabled={busy} onClick={() => void cancel(entry)}>Cancelar</button></> : null}
@@ -112,6 +117,7 @@ export function CalendarManager({ initial, connectionResult }: { initial: Calend
       {!data.entries.length ? <tr><td colSpan={5}>No hay reuniones en esta vista. Crea una reunión o convierte una actividad pendiente en una cita.</td></tr> : null}
     </tbody></table></div>
     <section className="document-panel"><h2>Mis actividades pendientes</h2><p className="lead-small">Agenda una cita o un recordatorio para una actividad asignada a ti. La actividad mantiene su estado en el CRM.</p><div className="calendar-activities">{data.activities.map(activity => <div key={activity.id}><span>{activity.title}{activity.dueDate ? <small> · {activity.dueDate.slice(0, 10)}</small> : null}</span><button className="text-button" disabled={busy || !data.connected} onClick={() => open(activity)}>Agendar</button></div>)}{!data.activities.length ? <p>No tienes actividades pendientes asignadas.</p> : null}</div></section>
+    </details>
     <Modal open={editing} onClose={() => void closeMeeting()} busy={busy} size="md" title="Nueva reunión o recordatorio" description="Se creará en tu calendario principal de Google. Las horas se capturan en Ciudad de México."
       footer={<><button className="text-button" type="button" disabled={busy} onClick={() => void closeMeeting()}>Cerrar</button><span className="modal-footer-spacer"/><button className="button" type="submit" form="calendar-meeting-form" disabled={busy}>{busy ? 'Guardando…' : retrying ? 'Reintentar' : draft?.notifyGuests && draft.attendees.trim() ? 'Crear y enviar invitaciones' : 'Crear en Google Calendar'}</button></>}>
       {draft ? <form id="calendar-meeting-form" className="resource-form" onSubmit={event => void save(event)}>

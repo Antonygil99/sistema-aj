@@ -1,4 +1,5 @@
 import { z } from 'zod';
+export const sharedReadScope = 'https://www.googleapis.com/auth/calendar.events.readonly';
 export const calendarScope = 'https://www.googleapis.com/auth/calendar.events.owned';
 export const calendarTimeZone = 'America/Mexico_City';
 export class CalendarError extends Error {

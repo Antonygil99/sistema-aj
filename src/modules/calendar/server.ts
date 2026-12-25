@@ -32,6 +32,9 @@ export async function calendarOverview(userId: string, email: string, history = 
   return { connected: Boolean(connection?.enabled), email, entries: entries.map(entryFromRow), activities: activities.map(activity => ({ ...activity, dueDate: activity.dueDate?.toISOString() ?? null })) };
 }
 export async function calendarCredentials(userId: string, headers: Headers | undefined, requireConnected = true) {
+  return (await calendarGrant(userId,headers,requireConnected)).google;
+}
+export async function calendarGrant(userId: string, headers: Headers | undefined, requireConnected = true) {
   if (requireConnected && !(await getDb().calendarConnection.findUnique({ where: { userId } }))?.enabled) throw new CalendarError('CALENDAR_NOT_CONNECTED', 409);
   const account = await googleAccount(userId);
   if (!account || !hasCalendarScope(account.scope) || !account.refreshToken || (account.refreshTokenExpiresAt && account.refreshTokenExpiresAt <= new Date())) throw new CalendarError('CALENDAR_RECONNECT', 409);
@@ -40,7 +43,7 @@ export async function calendarCredentials(userId: string, headers: Headers | und
   try {
     const token = await auth.api.getAccessToken({ ...(headers ? { headers } : {}), body: { accountId: account.id, ...(!headers ? { userId } : {}) } });
     if (!token.accessToken || (token.accessTokenExpiresAt && new Date(token.accessTokenExpiresAt) <= new Date())) throw new Error('TOKEN_EXPIRED');
-    return calendarGoogle(token.accessToken);
+    return { google:calendarGoogle(token.accessToken), scope:account.scope };
   } catch { throw new CalendarError('CALENDAR_RECONNECT', 409); }
 }
 export const calendarRepo: MeetingRepository = {

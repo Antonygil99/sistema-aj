@@ -1,0 +1,100 @@
+/* Dossier. Keep the workspace palette local, including portals for forms. */
+.workspace[data-layout=dossier]{
+ --section:#ffc3db;--raised:#1a1a1c;--quiet:#b4b4bb;--hairline:1px solid var(--edge);
+}
+.workspace[data-layout=dossier][data-module=polizas]{--section:#afcfff}
+.workspace[data-layout=dossier][data-module=cotizaciones]{--section:#d1bfff}
+.workspace[data-layout=dossier][data-module=pagos]{--section:#94e3c3}
+.workspace[data-layout=dossier][data-module=renovaciones]{--section:#f5ca8e}
+.workspace[data-layout=dossier][data-module=actividades]{--section:#9edbe7}
+.workspace[data-layout=dossier][data-module=siniestros]{--section:#ffaf98}
+.workspace[data-layout=dossier][data-module=entregas]{--section:#c0d6ff}
+.workspace[data-layout=dossier] .aj-section-head{display:flex;align-items:center;gap:14px;margin-bottom:22px}
+.workspace[data-layout=dossier] .aj-section-head>span,.workspace[data-layout=dossier] .aj-row-symbol{
+ display:inline-grid;place-items:center;flex:none;background:color-mix(in srgb,var(--section) 9%,var(--tile));color:var(--section);border-radius:12px;width:46px;height:46px
+}
+.workspace[data-layout=dossier] .aj-section-head h1{font-size:clamp(23px,2.1vw,32px);margin:0;line-height:1.15}
+.workspace[data-layout=dossier] .aj-section-head p{font-size:13px;line-height:1.5;margin:5px 0 0;color:var(--quiet)}
+.workspace[data-layout=dossier] .aj-section-head a{display:inline-flex;margin-left:auto;align-items:center;gap:10px;border:var(--hairline);padding:10px 14px;color:#eee;border-radius:10px;white-space:nowrap;text-decoration:none;font-size:13px}
+.workspace[data-layout=dossier] .aj-section-head a:hover{background:var(--raised);color:var(--section)}
+.workspace[data-layout=dossier] .module-kpis{padding:0;border:0;background:none;margin:0 0 22px}
+.workspace[data-layout=dossier] .module-kpi-heading h2{font-size:15px}
+.workspace[data-layout=dossier] .module-kpi-grid{gap:10px}
+.workspace[data-layout=dossier] .module-kpi{padding:16px;box-shadow:none}
+.workspace[data-layout=dossier] .module-kpi strong{font-size:clamp(20px,1.9vw,30px);font-weight:550;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.workspace[data-layout=dossier] .module-kpi.requires-attention strong{color:var(--rose)}
+.workspace[data-layout=dossier] :is(.module-kpi-heading p,.module-kpi p,.module-kpi-foot,.module-kpi-foot summary,.lead-small){color:var(--quiet);letter-spacing:normal}
+.workspace[data-layout=dossier] .segmented button:is([aria-pressed=true],[aria-selected=true]){color:white;background:#323236;box-shadow:none}
+.workspace[data-layout=dossier] .aj-states{display:flex;gap:20px;overflow-x:auto;margin-bottom:12px;border-bottom:var(--hairline);scrollbar-width:thin}
+.workspace[data-layout=dossier] .aj-states button{font:inherit;font-size:13px;min-height:42px;padding:9px 2px;cursor:pointer;white-space:nowrap;border:0;border-bottom:2px solid transparent;color:var(--quiet);background:none}
+.workspace[data-layout=dossier] .aj-states button:hover{color:white}
+.workspace[data-layout=dossier] .aj-states button[aria-pressed=true]{color:var(--section);border-color:currentColor;font-weight:600}
+.workspace[data-layout=dossier] .aj-states button:focus-visible{outline-offset:-3px}
+.workspace[data-layout=dossier] .resource-table{border:var(--hairline);background:var(--tile)}
+.workspace[data-layout=dossier] .resource-table td{vertical-align:middle;padding-block:14px}
+.workspace[data-layout=dossier] .resource-table td small{font-size:12px;line-height:1.5;color:var(--quiet);font-weight:400}
+.workspace[data-layout=dossier] .resource-table .row-link{display:inline-flex;align-items:center;gap:10px;text-align:left;font-weight:550}
+.workspace[data-layout=dossier] .aj-row-symbol{width:30px;height:30px;border-radius:8px;font-size:11px}
+.workspace[data-layout=dossier] .resource-table td:first-child small{padding-left:40px}
+.workspace[data-layout=dossier] .resource-table :is([data-field=Prima],[data-field=Importe]){text-align:right;font-variant-numeric:tabular-nums}
+.workspace[data-layout=dossier] .resource-table td:is([data-field=Prima],[data-field=Importe]){color:#fff;font-size:14px;font-weight:600}
+.workspace[data-layout=dossier] .resource-table td:is([data-field=Vigencia],[data-field=Fecha],[data-field=Renovación],[data-field=Vencimiento]){font-variant-numeric:tabular-nums;color:var(--section)}
+.workspace[data-layout=dossier] .resource-table :is([data-status=OVERDUE],[data-status=EXPIRED]) :is([data-field=Vencimiento],[data-field=Vigencia]){color:#ffaba6}
+.workspace[data-layout=dossier][data-module=actividades] [data-status=DONE] .row-link{color:var(--quiet);text-decoration:line-through}
+.workspace[data-layout=dossier][data-module=cotizaciones] td[data-field=Importe] small{color:var(--section)}
+.workspace[data-layout=dossier][data-module=renovaciones] td[data-field=Renovación] small{max-width:38ch;overflow-wrap:anywhere}
+.workspace[data-layout=dossier][data-module=clientes] .aj-row-symbol{border-radius:50%}
+.workspace[data-layout=dossier][data-module=clientes] .folder-front :is(h2,p,.dossier-card-bottom){color:#f2f2f3}
+.workspace[data-layout=dossier][data-module=clientes] .folder-front h2{font-size:16px;font-weight:600}
+.workspace[data-layout=dossier] .folder-front .dossier-card-bottom{border-color:#ffffff24;font-size:12px;line-height:1.5}
+.workspace[data-layout=dossier] .folder-front .subtle-pill{background:#07070970;color:white}
+.workspace[data-layout=dossier] :is(.folder-front h2,.folder-front h3,.folder-front p){overflow-wrap:anywhere}
+.workspace[data-layout=dossier] .dossier-card:is(:hover,:focus-visible) .folder-sheet{background:var(--rose)}
+/* Insurers and individual product covers */
+.workspace[data-layout=dossier] .insurer-card{background:var(--tile);border:var(--hairline);border-radius:15px;box-shadow:none;overflow:hidden}
+.workspace[data-layout=dossier] .insurer-card:is(:hover,:focus-within){border-color:#696970}
+.workspace[data-layout=dossier] .insurer-card-cover{height:130px;background:linear-gradient(145deg,#262629,#151517)}
+.workspace[data-layout=dossier] :is(.insurer-card-cover,.catalog-card-image):has(img){background:#f3f3f4}
+.workspace[data-layout=dossier] .insurer-card-cover img{object-fit:contain}
+.workspace[data-layout=dossier] .insurer-monogram{font-size:29px;color:#eee;font-weight:550}
+.workspace[data-layout=dossier] .insurer-card-content h2{font-size:16px;color:#fff}
+.workspace[data-layout=dossier] .insurer-card-content :is(p,small){color:var(--quiet)}
+.workspace[data-layout=dossier] .insurer-card-footer{border-color:var(--edge);color:var(--section)}
+.workspace[data-layout=dossier] .insurer-options{background:var(--raised);border:1px solid #444;color:#eee}
+.workspace[data-layout=dossier] .insurer-context-menu{background:var(--raised);border:var(--hairline);color:#fff}
+/* Funnels, claim stages, delivery checklist */
+.workspace[data-layout=dossier] .delivery-board{gap:12px;scrollbar-color:#49494e var(--tile);padding-bottom:12px}
+.workspace[data-layout=dossier] .pipeline-board .delivery-column{border-top:0;border-left:var(--hairline)}
+.workspace[data-layout=dossier] .pipeline-board .delivery-column>header strong:before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px;background:var(--stage-accent)}
+.workspace[data-layout=dossier] .pipeline-board .delivery-count{color:#fff;background:color-mix(in srgb,var(--stage-accent) 30%,#141414)}
+.workspace[data-layout=dossier] .delivery-card .delivery-card-title :is(strong,small){color:#f1f1f3;line-height:1.45}
+.workspace[data-layout=dossier] .delivery-card .delivery-card-title small{color:var(--quiet)}
+.workspace[data-layout=dossier] .delivery-card .delivery-card-title .aj-case{display:block;white-space:normal;overflow-wrap:anywhere;margin-top:6px;font-size:12px;color:var(--section)}
+.workspace[data-layout=dossier][data-module=siniestros] .pipeline-card{border-left:3px solid var(--stage-accent)}
+.workspace[data-layout=dossier] .pipeline-card .pipeline-advance{border-top:var(--hairline);border-radius:0;color:#e5e5e8}
+.workspace[data-layout=dossier] .pipeline-card .pipeline-advance:hover{color:var(--rose)}
+.workspace[data-layout=dossier] .delivery-progress{background:#353539;height:5px}
+.workspace[data-layout=dossier] .delivery-progress i{background:var(--stage-accent,var(--section))}
+.workspace[data-layout=dossier] .delivery-card.is-overdue{border-color:#944e63}
+.workspace[data-layout=dossier] .delivery-owner{background:#333337;color:white}
+.workspace[data-layout=dossier] .delivery-empty{color:var(--quiet);border:1px dashed #353537;border-radius:9px;padding:14px}
+/* Secondary tools and drill-downs */
+.workspace[data-layout=dossier] :is(.document-panel,.resource-card,.assistant-list,.assistant-chat,.notice-card,.review-row,.mcp-panel,.release-entry,.drive-files-grid>article,.wa-list,.wa-thread,.file-card){background:var(--tile);border:var(--hairline);box-shadow:none;border-radius:13px}
+.workspace[data-layout=dossier] :is(.drive-files-path,.drive-breadcrumb,.wa-messages,.assistant-thread,.mcp-endpoint,.release-spotlight,.review-intro,.procedure-checklist,.audit-detail){background:#0c0c0d;border-color:var(--edge);color:var(--text)}
+.workspace[data-layout=dossier] .drive-file-preview{background:#202023;border-radius:10px}
+.workspace[data-layout=dossier][data-module=documentos] .file-card h3,.workspace[data-layout=dossier] .drive-files-grid h3{font-size:14px;line-height:1.4;overflow-wrap:anywhere}
+.workspace[data-layout=dossier] :is(.file-actions,.wa-thread-header,.wa-composer,.mcp-connection,.notice-actions,.assistant-head,.release-history-heading,.wizard-steps){border-color:var(--edge)}
+.workspace[data-layout=dossier] :is(.wa-avatar,.assistant-icon,.review-emblem,.notice-owner,.google-avatar){background:#2a2227;color:var(--rose)}
+.workspace[data-layout=dossier] :is(.review-row,.resource-card,.notice-card,.drive-files-grid>article,.mcp-connection):focus-within{border-color:#756371}
+.workspace[data-layout=dossier] :is(.release-date,.release-count,.mcp-count,.delivery-date,.import-metrics strong,.procedure-metrics strong){font-variant-numeric:tabular-nums;color:var(--rose)}
+.workspace[data-layout=dossier] :is(.modal-panel,.contact-form,.resource-filters,.wizard-step,.settings-section) :is(input:not([type=checkbox],[type=radio],[type=file],[type=color]),textarea,select){background:#111113;border-color:#39393d;color:#f6f6f8;border-radius:9px}
+.workspace[data-layout=dossier] :is(.modal-panel,.document-panel) :is(input,textarea)::placeholder{color:#9999a0}
+.workspace[data-layout=dossier] .modal-panel :is(header,footer){border-color:#303034}
+@media(max-width:760px){
+ .workspace[data-layout=dossier] .aj-section-head{display:grid;grid-template-columns:auto 1fr;gap:9px 12px;margin-bottom:16px}
+ .workspace[data-layout=dossier] .aj-section-head a{grid-column:2;justify-self:start;margin:0;padding:5px 0;border:0;color:var(--section)}
+ .workspace[data-layout=dossier] .aj-section-head>span{width:36px;height:36px}
+ .workspace[data-layout=dossier] .module-kpi{padding:12px}
+ .workspace[data-layout=dossier] .aj-states{gap:16px}
+ .workspace[data-layout=dossier] .swipe-content{border-left:3px solid var(--section)}
+}
