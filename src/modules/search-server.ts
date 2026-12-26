@@ -1,5 +1,13 @@
 import {getAreaDb} from '@/modules/areas/db';
 import 'server-only';
+import { cachedCrmRead } from '@/lib/crm-cache';
+import type { Actor } from '@/lib/api';
+import { resources, type ResourceSlug, type Row } from './resources/config';
+import { searchResource } from './resources/server';
+import { foldSearch } from './smart-search';
+import { whatsAppPhoneSearch } from './whatsapp/recipient';
+import { whatsappEnabled } from './whatsapp/availability';
+import { resourceResult, sectionResults } from './search';
 import { smartSearchWhere } from './smart-search-server';
 import { conversationScope } from './whatsapp/channels';
 import { hasRole, normalizeEmail } from '@/lib/access-policy';
@@ -7,14 +15,33 @@ import { getDb } from '@/lib/db';
 import { noticeKindLabels, type NoticeKind } from './email/notices';
 import { documentResult, folderResult, userResult, type SearchResult } from './search';
 
+type Channels = Awaited<ReturnType<typeof conversationScope>>;
+
+export async function globalSearch(q: string, actor: Actor) {
+  // A reassigned inbox must stop matching immediately, even on a cache hit.
+  const channels = whatsappEnabled() ? await conversationScope(actor) : { phoneNumberId: { in: [] } };
+  const filters = [foldSearch(q), whatsAppPhoneSearch(q), channels.phoneNumberId.in];
+  return cachedCrmRead('search', actor, filters, async () => {
+    const slugs = Object.keys(resources) as ResourceSlug[];
+    const [tables, extra] = await Promise.all([
+      Promise.all(slugs.map(async slug => {
+        const rows = await searchResource(slug, q, 5, actor);
+        return rows.map(row => resourceResult(slug, JSON.parse(JSON.stringify(row)) as Row));
+      })),
+      searchSupplement(q, actor, channels),
+    ]);
+    return [...tables.flat(), ...extra, ...sectionResults(q, actor.role)];
+  });
+}
+
 // Independent lookups start together. Private sources retain the same owner/role checks as their modules.
-export async function searchSupplement(q: string, actor: import('@/lib/api').Actor): Promise<SearchResult[]> {
+export async function searchSupplement(q: string, actor: Actor, channels?: Channels): Promise<SearchResult[]> {
   const db = getAreaDb(actor);
   const [documents, folders, users, extra] = await Promise.all([
     (async () => db.document.findMany({ where: { archivedAt: null, ...await smartSearchWhere('documentos', q) }, take: 6, orderBy: { createdAt: 'desc' }, select: { id: true, name: true, mimeType: true, client: { select: { name: true } }, policy: { select: { number: true } } } }))(),
     (async () => db.documentFolder.findMany({ where: { ...await smartSearchWhere('carpetas', q), archivedAt: null }, take: 4, orderBy: { name: 'asc' }, select: { id: true, name: true, clientId: true, client: { select: { name: true } } } }))(),
     actor.role === 'SUPERADMIN' ? searchUsers(q) : Promise.resolve([]),
-    extraResults(q, actor),
+    extraResults(q, actor, channels),
   ]);
   return [...documents.map(documentResult), ...folders.map(folderResult), ...users.map(userResult), ...extra];
 }
@@ -26,12 +53,16 @@ async function searchUsers(q: string) {
   return grants.map(grant => ({ ...grant, name: profiles.find(profile => normalizeEmail(profile.email) === grant.email)?.name ?? null }));
 }
 
-export async function extraResults(q:string,actor:import('@/lib/api').Actor):Promise<SearchResult[]>{
+export async function extraResults(q:string,actor: Actor, channels?: Channels):Promise<SearchResult[]>{
  const db=getAreaDb(actor),admin=hasRole(actor.role,'ADMIN');
  const [insurers,meetings,conversations,procedures,notices,deliveries,links,templates]=await Promise.all([
  (async()=>db.insurer.findMany({where:await smartSearchWhere('aseguradoras',q),take:5,select:{id:true,name:true}}))(),
  actor.id?(async()=>db.calendarMeeting.findMany({where:{...await smartSearchWhere('agenda',q),userId:actor.id!,status:{not:'CANCELLED'}},take:5,select:{id:true,title:true},orderBy:{startAt:'desc'}}))():Promise.resolve([]),
- (async()=>db.whatsAppConversation.findMany({where:{...await smartSearchWhere('whatsapp',q),...await conversationScope(actor)},take:5,select:{id:true,displayName:true}}))(),
+ (async () => {
+   const scope = channels ?? await conversationScope(actor);
+   if (!scope.phoneNumberId.in.length) return [];
+   return db.whatsAppConversation.findMany({where:{...await smartSearchWhere('whatsapp',q),...scope},take:5,select:{id:true,displayName:true}});
+ })(),
  admin?(async()=>db.insuranceProcedure.findMany({where:{...await smartSearchWhere('tramites',q),client:{archivedAt:null},policy:{archivedAt:null},...(actor.role==='SUPERADMIN'?{}:{OR:[{createdById:actor.id??''},{policy:{ownerEmail:{equals:actor.email??'',mode:'insensitive'}}}]})},take:5,select:{id:true,policy:{select:{number:true}},client:{select:{name:true}}}}))():Promise.resolve([]),
  admin?(async()=>db.clientNotice.findMany({where:{...await smartSearchWhere('avisos',q),status:'PENDING',client:{archivedAt:null},OR:[{ownerEmail:null},{ownerEmail:actor.email}]},take:5,select:{id:true,kind:true,client:{select:{name:true}}}}))():Promise.resolve([]),
  (async()=>db.policy.findMany({where:{...await smartSearchWhere('polizas',q),archivedAt:null,status:'ACTIVE'},take:4,select:{id:true,number:true,client:{select:{name:true}}}}))(),

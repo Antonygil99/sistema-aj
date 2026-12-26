@@ -1,7 +1,9 @@
 import 'server-only';
 import {Prisma} from '@/generated/prisma/client';
 import {getDb} from '@/lib/db';
-import {compactSearch,searchTerms} from './smart-search';
+import { cachedCrmRead } from '@/lib/crm-cache';
+import type { AreaActor } from './areas/policy';
+import {compactSearch,searchTerms,foldSearch} from './smart-search';
 import {whatsAppPhoneSearch} from './whatsapp/recipient';
 
 const clientJoin='LEFT JOIN "Client" c ON c.id=r."clientId"';
@@ -56,4 +58,12 @@ export async function smartSearchWhere(source:SearchSource,query:string,db:Pick<
  const sql=smartSearchSql(source,query,options);
  const rows=sql?await db.$queryRaw<{id:string}[]>(sql):[];
  return {id:{in:rows.map(row=>row.id)}};
+}
+
+// Cache candidate IDs only. Pagination, status, current fields and access checks stay live.
+export function cachedSearchWhere(source: SearchSource, query: string, actor?: AreaActor, options: SearchOptions = {}) {
+  const load = () => smartSearchWhere(source, query, getDb(), options);
+  if (!actor || query.trim().length < 2) return load();
+  const aliases = source === 'whatsapp' ? whatsAppPhoneSearch(query) : [];
+  return cachedCrmRead('candidates', actor, [source, foldSearch(query), aliases, !!options.includePrivateNotes], load);
 }

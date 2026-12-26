@@ -1,5 +1,5 @@
 import {getAreaDb} from '@/modules/areas/db';
-import {smartSearchWhere} from '@/modules/smart-search-server';
+import {cachedSearchWhere} from '@/modules/smart-search-server';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { authenticate, apiError } from '@/lib/api';
@@ -21,7 +21,7 @@ export async function GET(request: Request) {
     const folderId = z.string().max(100).nullable().parse(url.searchParams.get('folderId'));
     const clientId = z.string().max(100).nullable().parse(url.searchParams.get('clientId'));
     await folderScope(folderId, clientId);
-    const where = { ...scopeWhere(clientId), folderId, archivedAt: null, ...await smartSearchWhere('documentos',query) };
+    const where = { ...scopeWhere(clientId), folderId, archivedAt: null, ...await cachedSearchWhere('documentos',query,auth.actor) };
     const [data, total] = await getAreaDb(auth.actor).$transaction([
       getAreaDb(auth.actor).document.findMany({ where, take, skip, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: documentSelect }),
       getAreaDb(auth.actor).document.count({ where }),

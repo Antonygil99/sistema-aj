@@ -1,13 +1,16 @@
 import {completedClaimStatuses} from '@/modules/siniestros/pipeline';
-import {getRequestDb} from '@/modules/areas/db';
+import { cachedCrmRead } from '@/lib/crm-cache';
+import { normalizeEmail } from '@/lib/access-policy';
+import type { AreaActor } from '@/modules/areas/policy';
+import {getRequestDb, getAreaDb} from '@/modules/areas/db';
 import 'server-only';
 
 import { followUps } from '../polizas/delivery';
 import { prospectStages,activeProspectStatuses } from '../prospectos/pipeline';
 import { delta, monthRange, ratio } from './period';
 // Dashboard numbers from real records (Ruta AJ, pilar 7: medición). Optionally scoped to one responsible.
-export async function dashboardMetrics(ownerEmail: string | null, now = new Date()) {
-  const db = (await getRequestDb());
+export async function dashboardMetrics(ownerEmail: string | null, now = new Date(), scopedDb?: ReturnType<typeof getAreaDb>) {
+  const db = scopedDb ?? await getRequestDb();
   const period = monthRange(now);
   const month = { gte: period.start, lt: period.end }, previous = { gte: period.prevStart, lt: period.start };
   const prospectOwner = ownerEmail ? { ownerEmail } : {};
@@ -66,3 +69,23 @@ export async function dashboardMetrics(ownerEmail: string | null, now = new Date
   };
 }
 export type DashboardMetrics = Awaited<ReturnType<typeof dashboardMetrics>>;
+
+export function dashboardView(actor: AreaActor, owner: string | null, now = new Date()) {
+  const me = normalizeEmail(actor.email ?? '');
+  return cachedCrmRead('dashboard', actor, [owner, monthRange(now).today], async () => {
+    const db = getAreaDb(actor);
+    const [m, grants] = await Promise.all([
+      dashboardMetrics(owner, now, db),
+      db.accessGrant.findMany({ where: { enabled: true, role: { in: ['ADMIN', 'SUPERADMIN'] } }, select: { email: true } }),
+    ]);
+    const profiles = await db.authUser.findMany({
+      where: { email: { in: grants.map(grant => grant.email), mode: 'insensitive' } },
+      select: { email: true, name: true, image: true },
+    });
+    const teammates = grants.filter(grant => grant.email !== me).map(grant => {
+      const profile = profiles.find(item => normalizeEmail(item.email) === grant.email);
+      return { email: grant.email, name: profile?.name?.split(' ')[0] || grant.email.split('@')[0], image: profile?.image ?? null };
+    });
+    return { m, teammates };
+  });
+}

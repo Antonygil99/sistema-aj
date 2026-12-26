@@ -1,4 +1,4 @@
-import {smartSearchWhere} from '@/modules/smart-search-server';
+import {cachedSearchWhere} from '@/modules/smart-search-server';
 import Link from 'next/link';
 import { Add, Folder2, FolderOpen, SearchNormal1 } from '@/components/icons';
 import { getDb } from '@/lib/db';
@@ -17,7 +17,7 @@ export async function DossiersPage({ query = '', page = 0 }: { query?: string; p
   const db = getDb();
   const q = query.trim().slice(0, 100);
   const skip = Math.max(0, Math.min(10000, page)) * PAGE;
-  const where = { archivedAt: null, ...await smartSearchWhere('clientes',q) };
+  const where = { archivedAt: null, ...await cachedSearchWhere('clientes',q,user) };
   const [clients, total, pendingForms] = await Promise.all([
     db.client.findMany({ where, skip, take: PAGE, orderBy: { name: 'asc' }, include: { policies: { where: { archivedAt: null }, include: { payments: { where: { archivedAt: null, status: { not: 'PAID' } }, orderBy: { dueDate: 'asc' }, take: 1 } } } } }),
     db.client.count({ where }),

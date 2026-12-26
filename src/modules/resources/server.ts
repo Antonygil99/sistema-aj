@@ -3,7 +3,7 @@ import {prepareAreaWrite,assertRecordArea} from '@/modules/areas/server';
 import {scopedWhere,type AreaActor} from '@/modules/areas/policy';
 import {lockPolicy,validateReceiptUpdate,validateContractSchedule,transferAutomaticFollowUps,markScheduleForReview,activeFinancialPolicy} from '@/modules/polizas/contract-server';
 import {validateRenewalWrite} from '@/modules/renovaciones/contract-server';
-import {smartSearchWhere} from '@/modules/smart-search-server';
+import {cachedSearchWhere,smartSearchWhere} from '@/modules/smart-search-server';
 import {resolvePolicyCatalog} from '@/modules/polizas/catalog-server';
 import {preserveCompanyImage,insurerImageMetadata,ensureInsurer} from '@/modules/aseguradoras/server';
 import { getDb } from '@/lib/db';
@@ -39,7 +39,7 @@ const withInclude = (slug: ResourceSlug) => ({ ...(definitions[slug].include ? {
 export async function listResource(slug: ResourceSlug, input: unknown,actor?:AreaActor) {
   const { query } = listFilter(slug, input);
   const {where:base}=listFilter(slug,{...query,q:''});
-  const where=scopedWhere(slug,{...base,...await smartSearchWhere(slug,query.q,getDb(),{includePrivateNotes:true})},actor);
+  const where=scopedWhere(slug,{...base,...await cachedSearchWhere(slug,query.q,actor,{includePrivateNotes:true})},actor);
   const db = getDb(), model = delegate(db, slug);
   const [data, total] = await Promise.all([
     model.findMany({ where, take: query.take, skip: query.skip, orderBy: [...definitions[slug].orderBy, { id: 'desc' }], ...withInclude(slug) }),
