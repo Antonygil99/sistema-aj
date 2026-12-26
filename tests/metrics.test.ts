@@ -31,3 +31,12 @@ test('los porcentajes no dividen entre cero y los importes grandes se compactan'
   assert.equal(compactMoney(14850), '$14,850');
   assert.match(compactMoney(1250000), /1\.3\s?M/);
 });
+
+test('las alertas de indicadores solo resaltan cantidades positivas',async()=>{
+ const {countKpi}=await import('../src/modules/metrics/module-types');
+ for(const tone of ['critical','attention','positive'] as const){
+  assert.equal(countKpi('Ejemplo',1,'',undefined,tone).tone,tone);
+  assert.equal(countKpi('Ejemplo',0,'',undefined,tone).tone,'normal');
+ }
+ assert.equal(countKpi('Total',25,'').tone,'normal');
+});

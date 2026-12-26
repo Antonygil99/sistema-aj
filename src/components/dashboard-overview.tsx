@@ -34,7 +34,7 @@ export function DashboardOverview({ m, owner, me: viewer, teammates, showAssista
       <Link href="/crm/prospectos" className="metric-card tone-lilac"><div className="metric-label"><span>Prospectos activos</span><ArrowRight aria-hidden="true"/></div><strong>{m.prospects.active}</strong><small>{m.prospects.newThisMonth} nuevo{m.prospects.newThisMonth === 1 ? '' : 's'} este mes</small><DeltaLine value={m.prospects.delta}/></Link>
       <Link href="/crm/polizas" className="metric-card tone-blue"><div className="metric-label"><span>Pólizas activas</span><ArrowRight aria-hidden="true"/></div><strong>{m.policies.active}</strong><small>Prima en cartera: {money(m.policies.premium)}</small></Link>
       <Link href="/crm/polizas" className="metric-card tone-mint"><div className="metric-label"><span>Pólizas emitidas este mes</span><ArrowRight aria-hidden="true"/></div><strong>{m.policies.issued}</strong><small>Cierres de {m.period.label}</small><DeltaLine value={m.policies.delta}/></Link>
-      <Link href="/crm/renovaciones" className="metric-card tone-sand"><div className="metric-label"><span>Renovaciones próximas</span><ArrowRight aria-hidden="true"/></div><strong>{m.renewals30}</strong><small>En los próximos 30 días</small></Link>
+      <Link href="/crm/renovaciones" className="metric-card tone-sand"><div className="metric-label"><span>Renovaciones próximas</span><ArrowRight aria-hidden="true"/></div><strong>{m.renewals30}</strong><small data-signal={m.renewals30?'attention':undefined}>{m.renewals30>0&&<Calendar size={14} aria-hidden="true"/>}En los próximos 30 días</small></Link>
     </section>
     <div className="overview-columns metrics-columns">
       <section className="overview-panel funnel-panel" aria-labelledby="funnel-title">
@@ -55,14 +55,14 @@ export function DashboardOverview({ m, owner, me: viewer, teammates, showAssista
           <h2 id="delivery-title">Pólizas completadas</h2>
           <p className="meter-figure"><strong>{m.delivery.completion === null ? '—' : `${m.delivery.completion} %`}</strong><small>{m.delivery.active ? `${m.delivery.completed} de ${m.delivery.active} pólizas activas saben usarse` : 'Aún no hay pólizas activas'}</small></p>
           <div className="meter" role="meter" aria-label="Pólizas completadas" aria-valuemin={0} aria-valuemax={100} aria-valuenow={m.delivery.completion ?? 0}><i style={{ width: `${m.delivery.completion ?? 0}%` }}/></div>
-          {m.delivery.followUpsLate ? <p className="status-line is-critical"><Danger aria-hidden="true"/>{m.delivery.followUpsLate} seguimiento{m.delivery.followUpsLate === 1 ? '' : 's'} vencido{m.delivery.followUpsLate === 1 ? '' : 's'}</p> : <p className="status-line">Sin seguimientos vencidos</p>}
+          {m.delivery.followUpsLate ? <p className="status-line is-critical" data-signal="critical"><Danger aria-hidden="true"/>{m.delivery.followUpsLate} seguimiento{m.delivery.followUpsLate === 1 ? '' : 's'} vencido{m.delivery.followUpsLate === 1 ? '' : 's'}</p> : <p className="status-line" data-signal="positive">Sin seguimientos vencidos</p>}
           <Link className="panel-link" href="/crm/entregas">Abrir entregas<ArrowRight aria-hidden="true"/></Link>
         </section>
         <section className="overview-panel stat-list" aria-labelledby="ops-title">
           <span className="eyebrow">OPERACIÓN</span>
           <h2 id="ops-title" className="sr-only">Operación</h2>
-          <Link href="/crm/pagos" className="stat-row"><span>Recibos vencidos</span><strong>{m.collections.overdue}</strong><small>{m.collections.overdue ? <span className="status-line is-critical"><Danger aria-hidden="true"/>{money(m.collections.amount)} por cobrar</span> : 'Cobranza al día'}</small></Link>
-          <Link href="/crm/siniestros" className="stat-row"><span>Siniestros abiertos</span><strong>{m.claims.open}</strong><small>{m.claims.closedThisMonth} atendido{m.claims.closedThisMonth === 1 ? '' : 's'} este mes</small></Link>
+          <Link href="/crm/pagos" className="stat-row"><span>Recibos vencidos</span><strong data-signal={m.collections.overdue?'critical':undefined}>{m.collections.overdue}</strong><small data-signal={m.collections.overdue?'critical':'positive'}>{m.collections.overdue ? <span className="status-line is-critical"><Danger aria-hidden="true"/>{money(m.collections.amount)} por cobrar</span> : 'Cobranza al día'}</small></Link>
+          <Link href="/crm/siniestros" className="stat-row"><span>Siniestros abiertos</span><strong data-signal={m.claims.open?'attention':undefined}>{m.claims.open}</strong><small>{m.claims.closedThisMonth} atendido{m.claims.closedThisMonth === 1 ? '' : 's'} este mes</small></Link>
           <Link href="/crm/prospectos" className="stat-row"><span>Referidos este mes</span><strong>{m.referrals.thisMonth}</strong><small><DeltaLine value={m.referrals.delta}/><span>{m.referrals.total} en total</span></small></Link>
           <Link href="/crm/cotizaciones" className="stat-row"><span>Cotizaciones este mes</span><strong>{m.quotes.thisMonth}</strong><small>{m.quotes.acceptance === null ? 'Sin cotizaciones decididas aún' : `${m.quotes.acceptance} % aceptadas (de ${m.quotes.decided} decididas)`}</small></Link>
         </section>

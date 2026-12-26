@@ -22,7 +22,7 @@
 .workspace[data-layout=dossier] .module-kpi-grid{gap:10px}
 .workspace[data-layout=dossier] .module-kpi{padding:16px;box-shadow:none}
 .workspace[data-layout=dossier] .module-kpi strong{font-size:clamp(20px,1.9vw,30px);font-weight:550;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.workspace[data-layout=dossier] .module-kpi.requires-attention strong{color:var(--rose)}
+
 .workspace[data-layout=dossier] :is(.module-kpi-heading p,.module-kpi p,.module-kpi-foot,.module-kpi-foot summary,.lead-small){color:var(--quiet);letter-spacing:normal}
 .workspace[data-layout=dossier] .segmented button:is([aria-pressed=true],[aria-selected=true]){color:white;background:#323236;box-shadow:none}
 .workspace[data-layout=dossier] .aj-states{display:flex;gap:20px;overflow-x:auto;margin-bottom:12px;border-bottom:var(--hairline);scrollbar-width:thin}
@@ -98,3 +98,23 @@
  .workspace[data-layout=dossier] .aj-states{gap:16px}
  .workspace[data-layout=dossier] .swipe-content{border-left:3px solid var(--section)}
 }
+
+/* Keep the sign and the arrow visible independently of the semantic color. */
+.workspace{--aj-good:#126544;--aj-watch:#934100;--aj-late:#ad222c}
+.workspace[data-theme=dark]{--aj-good:#76dfaa;--aj-watch:#ffb268;--aj-late:#ff838d}
+@media(prefers-color-scheme:dark){
+ .workspace[data-theme=system]{--aj-good:#76dfaa;--aj-watch:#ffb268;--aj-late:#ff838d}
+}
+.workspace .overview .metric-delta{font-variant-numeric:tabular-nums}
+.workspace .overview .metric-delta:is(.is-up,.is-down){font-weight:600}
+.workspace .overview .metric-delta.is-up,.workspace .overview [data-signal=positive]{color:var(--aj-good)}
+.workspace .overview .metric-delta.is-down,.workspace .overview [data-signal=critical],.workspace .overview [data-signal=critical] .status-line{color:var(--aj-late)}
+.workspace .overview .metric-card small[data-signal=attention],.workspace .overview .stat-row [data-signal=attention]{color:var(--aj-watch)}
+.workspace .overview .metric-card small[data-signal=attention]{display:flex;align-items:baseline;gap:6px;font-weight:500}
+.workspace .overview .metric-card small[data-signal=attention] svg{align-self:flex-start;flex:none;margin-top:2px}
+.workspace .overview .metric-delta svg{color:inherit;flex:none}
+.workspace .module-kpis .module-kpi[data-signal=attention]{--signal:var(--aj-watch)}
+.workspace .module-kpis .module-kpi[data-signal=critical]{--signal:var(--aj-late)}
+.workspace .module-kpis .module-kpi[data-signal=positive]{--signal:var(--aj-good)}
+.workspace .module-kpis .module-kpi:is([data-signal=attention],[data-signal=critical],[data-signal=positive]) :is(strong,.module-kpi-label svg){color:var(--signal)}
+.workspace .module-kpis .module-kpi.requires-attention[data-signal]{border-color:color-mix(in srgb,var(--signal) 46%,var(--line))}
