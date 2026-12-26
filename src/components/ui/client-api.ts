@@ -78,6 +78,7 @@ export const errorMessages: Record<string, string> = {
   SESSION_REQUIRED: 'Entra con tu cuenta de Google para gestionar tu calendario.',
   CALENDAR_NOT_CONNECTED: 'Conecta Google Calendar para continuar.',
   CALENDAR_RECONNECT: 'Vuelve a conectar Google Calendar para renovar el permiso.',
+  CALENDAR_API_DISABLED: 'La API de Google Calendar está deshabilitada en el proyecto de AJ. Pide al administrador que la active en Google Cloud.',
   CALENDAR_PERMISSION: 'Google rechazó el acceso. Comprueba que Calendar API esté habilitada y autoriza el permiso de calendario al reconectar.',
   CALENDAR_UNAVAILABLE: 'Google Calendar no respondió. Puedes reintentar sin duplicar la reunión.',
   CALENDAR_RATE_LIMIT: 'Google limitó temporalmente las solicitudes. Espera un momento y vuelve a intentar.',

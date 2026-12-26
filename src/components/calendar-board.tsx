@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Add, ArrowLeft, ArrowRight, Refresh2 } from './icons';
 import { GoogleCalendarBrandIcon } from './brand-icons';
 import { Modal } from './ui/modal';
-import { apiFetch } from './ui/client-api';
+import { ApiError, apiFetch, messageFor } from './ui/client-api';
 import { boardRange, byDay, dateAt, kinds, monday, shift, shiftMonth, type GoogleOverlay, type Schedule, type ScheduleItem } from '@/modules/calendar/board';
 
 const colors=['#e56b9b','#669df5','#23b494','#e79b36','#a889ee','#55bbcc'];
@@ -16,14 +16,14 @@ type View=keyof typeof views;
 type Props={today:string; team:boolean; connected:boolean; busy:boolean; revision:number; create:(day:string)=>void; connect:(shared:boolean)=>void};
 
 function useSchedule<T>(url:string|null, revision:number){
-  const [result,setResult]=useState<{url:string;revision:number;data?:T;error?:string}>();
+  const [result,setResult]=useState<{url:string;revision:number;data?:T;error?:string;code?:string}>();
   useEffect(()=>{
     if(!url)return;
     const controller=new AbortController();
     apiFetch<{data:T}>(url,{signal:controller.signal}).then(({data})=>{
       if(!controller.signal.aborted)setResult({url,revision,data});
     }).catch(error=>{
-      if(!controller.signal.aborted)setResult({url,revision,error:error instanceof Error?error.message:'Intenta de nuevo.'});
+      if(!controller.signal.aborted)setResult({url,revision,code:error instanceof ApiError?error.code:undefined,error:error instanceof Error?error.message:'Intenta de nuevo.'});
     });
     return ()=>controller.abort();
   },[url,revision]);
@@ -42,6 +42,9 @@ export function CalendarBoard({today,team,connected,busy,revision,create,connect
   const showGoogle=connected&&!hidden.includes('google');
   const work=useSchedule<Schedule>(endpoint,revision+refresh);
   const external=useSchedule<GoogleOverlay>(showGoogle?endpoint+'&source=google':null,revision+refresh);
+  const googleCode=external?.data?.ownError??external?.code;
+  const googleError=external?.error??(googleCode?messageFor(googleCode):undefined);
+  const authorize=googleCode==='CALENDAR_PERMISSION'||googleCode==='CALENDAR_RECONNECT'||googleCode==='CALENDAR_NOT_CONNECTED';
   const people=work?.data?.people;
   const first=view==='week'?monday(selected):view==='list'?month+'-01':range.first;
   const until=view==='week'?shift(first,7):view==='list'?shiftMonth(first,1):range.until;
@@ -95,7 +98,9 @@ export function CalendarBoard({today,team,connected,busy,revision,create,connect
       <div className="aj-cal-body" aria-busy={loading}>
         {loading&&<div role="status">{work?'Consultando Google…':'Cargando calendario…'}</div>}
         {work?.error&&<p role="alert">No se pudo cargar AJ. {work.error}</p>}
-        {external?.error&&<p role="alert">Google no está disponible. {external.error} Puedes renovar la conexión más abajo.</p>}
+        {googleError&&<div role="alert">No pudimos leer tu calendario de Google. {googleError}
+          {authorize&&<button type="button" className="text-button" disabled={busy} onClick={()=>connect(team)}><GoogleCalendarBrandIcon/>{team?'Autorizar lectura de calendarios':'Renovar conexión'}</button>}
+        </div>}
         {!!external?.data?.missing.length&&<p role="status">No se pudo leer Google Calendar de {external.data.missing.join(', ')}. Revisa los permisos compartidos.</p>}
         {(work?.data?.partial||external?.data?.partial)&&<p role="alert">Demasiados eventos para mostrar el periodo completo. Algunos resultados se omitieron.</p>}
         {view==='list'?<>
@@ -121,7 +126,7 @@ export function CalendarBoard({today,team,connected,busy,revision,create,connect
           <div className="aj-board aj-day-panel">
             {work?.error&&<p role="alert">{work.error}</p>}
             {loading&&<p role="status">Cargando eventos…</p>}
-            {external?.error&&<p role="alert">Google no está disponible.</p>}
+            {googleError&&<p role="alert">Tu calendario de Google no está disponible.</p>}
             {details(selected,buckets.get(selected)??[])}
           </div>
         </Modal>

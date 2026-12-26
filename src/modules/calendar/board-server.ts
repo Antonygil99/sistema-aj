@@ -3,7 +3,7 @@ import type { Actor } from '@/lib/api';
 import { getDb } from '@/lib/db';
 import { getAreaDb } from '@/modules/areas/db';
 import { normalizeEmail } from '@/lib/access-policy';
-import { sharedReadScope } from './schema';
+import { CalendarError, sharedReadScope } from './schema';
 import { safeGoogleLink, type GoogleEvent } from './google';
 import { boardRange, dateAt, dayKey, shift, timed, type GoogleOverlay, type Schedule, type ScheduleItem } from './board';
 
@@ -101,8 +101,8 @@ export async function googleSchedule(actor:Viewer,month:string,headers:Headers,g
         if(item)out.items.push(item);
       }
     }catch(error){
-      if(person.own)throw error;
-      out.missing.push(person.name);
+      if(person.own)out.ownError=error instanceof CalendarError?error.code:'CALENDAR_UNAVAILABLE';
+      else out.missing.push(person.name);
     }
   }));
   return out;

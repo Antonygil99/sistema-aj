@@ -53,6 +53,16 @@ test('only superadmin sees the verified team. Other meetings and unlinked tasks 
  assert.match(all.items[2].href!,/recibo=r/);
  assert.equal(all.items[3].kind,'renewal');
 });
+test('a rejected primary calendar does not discard granted calendars',async()=>{
+ const google=calendarGoogle('fixture',async url=>String(url).includes('/primary/')
+    ?Response.json({error:{errors:[{reason:'insufficientPermissions'}]}},{status:403})
+    :Response.json({items:[sample]}));
+ const result=await googleSchedule(admin,'2028-02',new Headers(),async()=>({google,scope:sharedReadScope}),async()=>[{...admin,own:true},shared]);
+ assert.equal(result.ownError,'CALENDAR_PERMISSION');
+ assert.deepEqual(result.items.map(item=>item.owner),[broker.id]);
+ assert.deepEqual(result.missing,[]);
+});
+
 test('shared reads use only viewer grant, handle pagination and tolerate denied calendars',async()=>{
  const urls:URL[]=[], grants:string[]=[];
  const google=calendarGoogle('fixture',async (url,init)=>{

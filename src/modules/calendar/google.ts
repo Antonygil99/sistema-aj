@@ -42,6 +42,7 @@ export function calendarGoogle(token: string, transport: typeof fetch = fetch) {
       if (response.status === 401) throw new CalendarError('CALENDAR_RECONNECT', 409);
       if (response.status === 429) throw new CalendarError('CALENDAR_RATE_LIMIT', 429);
       if (response.status === 403) {
+        if(data?.error?.details?.some((d:{reason?:string})=>d.reason==='SERVICE_DISABLED')||data?.error?.errors?.some((e:{reason?:string})=>e.reason==='accessNotConfigured'))throw new CalendarError('CALENDAR_API_DISABLED',403);
         const reasons = data?.error?.errors?.map((error: { reason?: string }) => error.reason) ?? [];
         if (reasons.some((reason: string) => ['rateLimitExceeded', 'userRateLimitExceeded', 'quotaExceeded'].includes(reason))) throw new CalendarError('CALENDAR_RATE_LIMIT', 429);
         throw new CalendarError('CALENDAR_PERMISSION', 403);

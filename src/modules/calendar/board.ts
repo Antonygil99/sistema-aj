@@ -11,7 +11,7 @@ export type Schedule = {
   partial: boolean;
 };
 export type GoogleOverlay = {
-  items: ScheduleItem[]; missing: string[]; partial: boolean; needsScope: boolean;
+  items: ScheduleItem[]; ownError?:string; missing: string[]; partial: boolean; needsScope: boolean;
 };
 export const dayKey = (date: Date) => date.toISOString().slice(0,10);
 export const dateAt = (day:string) => new Date(day+'T00:00:00Z');
