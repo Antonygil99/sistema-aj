@@ -8,6 +8,71 @@ export type Release = { id: string; date: string; title: string; summary: string
 // Editorial history, backed by the repository's commits. Add new releases here when shipping a feature;
 // do not derive user-facing promises from commit messages or a third-party approval state at runtime.
 export const releases: Release[] = [
+  {
+    id: '2026-12-26-dossier-home', date: '2026-12-26', title: 'Dossier e integraciones en Inicio',
+    summary: 'El espacio de trabajo tiene dos variantes y reúne tus conexiones en un solo lugar.',
+    changes: [
+      { id: 'dossier-default', title: 'Dossier claro y oscuro', body: 'El tema predeterminado es Dossier claro. En Apariencia puedes elegir Dossier oscuro. El interruptor de modo oscuro cambia la paleta del diseño que estás usando y se conservan los temas que ya tenías guardados.', area: 'Interfaz', kind: 'improvement', href: '/' },
+      { id: 'home-integration-summary', title: 'Tus integraciones de un vistazo', body: 'Inicio muestra el estado de conexión, correos de Recibidos, próximas citas y archivos recientes en la raíz de la carpeta vinculada de Drive. Usa Ver todo para abrir cada integración.', area: 'Inicio', kind: 'feature', href: '/' },
+      { id: 'integration-sidebar', title: 'Accesos agrupados al pie del menú', body: 'Gmail, Calendar, Drive, WhatsApp y Conexiones se agrupan debajo de los módulos del CRM. En móvil los encontrarás en la sección Integraciones del menú Más.', area: 'Navegación', kind: 'improvement', href: '/conexiones' },
+      { id: 'release-history-refresh', title: 'Novedades más fáciles de recorrer', body: 'El historial muestra primero las entregas recientes. Busca por módulo o filtra por tipo para abrir el cambio que te interesa.', area: 'Novedades', kind: 'improvement', href: '/novedades' },
+    ],
+  },
+  {
+    id: '2026-12-26-gmail', date: '2026-12-26', title: 'Gmail dentro de Sistema AJ',
+    summary: 'Consulta los correos de tu cuenta de Google en una bandeja privada de solo lectura.',
+    changes: [
+      { id: 'gmail-private-inbox', title: 'Conecta y busca en tus Recibidos', body: 'Autoriza tu propia cuenta de Google para leer y buscar mensajes de Recibidos. El acceso está limitado a tu bandeja y conserva el estado de lectura en Gmail. Mientras Google esté en modo de prueba, la autorización caduca a los siete días.', area: 'Gmail', kind: 'feature', href: '/gmail', minRole: 'ADMIN' },
+      { id: 'gmail-clean-reader', title: 'Mensajes legibles y el icono oficial de Gmail', body: 'El lector presenta el contenido en texto, limpia los espacios excesivos y conserva la separación entre párrafos. La opción Abrir original en Gmail lleva a la versión con formato.', area: 'Gmail', kind: 'fix', href: '/gmail', minRole: 'ADMIN' },
+    ],
+  },
+  {
+    id: '2026-12-26-client-explorer', date: '2026-12-26', title: 'Expedientes organizados como carpetas',
+    summary: 'El expediente reúne las secciones del cliente en un panel lateral y abre los archivos dentro de la misma pantalla.',
+    changes: [
+      { id: 'client-folder-tree', title: 'Busca y navega el árbol del expediente', body: 'Recorre las secciones del cliente desde el árbol de carpetas y filtra el árbol sin salir de su expediente. En pantallas pequeñas puedes abrir la navegación cuando la necesites.', area: 'Clientes', kind: 'improvement', href: '/crm/clientes?view=dossiers' },
+      { id: 'client-inline-documents', title: 'Documentos y recibos en su contexto', body: 'Consulta los documentos del cliente en el expediente y vuelve a la sección de pagos desde la que estabas trabajando.', area: 'Documentos', kind: 'improvement', href: '/crm/clientes?view=dossiers' },
+    ],
+  },
+  {
+    id: '2026-12-26-crm-performance', date: '2026-12-26', title: 'Menos consultas repetidas',
+    summary: 'Inicio, avisos y búsquedas reutilizan resultados cuando vuelves a consultar lo mismo.',
+    changes: [
+      { id: 'crm-cache-summary', title: 'Consultas más ligeras en Inicio, avisos y búsqueda', body: 'El CRM evita repetir consultas recientes y mantiene los permisos de cada cuenta. Si la memoria caché no está disponible, consulta Supabase directamente.', area: 'Rendimiento', kind: 'improvement', href: '/' },
+      { id: 'dashboard-status-colors', title: 'Indicadores con color y significado', body: 'Las variaciones, los vencimientos y las tareas próximas se distinguen por color, texto e icono para identificar qué requiere atención.', area: 'Inicio', kind: 'improvement', href: '/' },
+      { id: 'document-short-page-counts', title: 'Lectura de documentos más estable', body: 'Se corrigió la lectura de documentos con la conexión de producción y se redujeron los conteos adicionales en listados cortos.', area: 'Documentos', kind: 'fix', href: '/crm/documentos' },
+    ],
+  },
+  {
+    id: '2026-12-26-calendar-access', date: '2026-12-26', title: 'Acceso y sincronización de calendarios',
+    summary: 'La agenda conserva las fuentes disponibles si una conexión necesita atención.',
+    changes: [
+      { id: 'calendar-reconnect-action', title: 'Reconecta Google Calendar desde la agenda', body: 'Si Google rechaza el calendario principal, puedes volver a autorizarlo desde la agenda. Los calendarios compartidos que siguen accesibles permanecen visibles.', area: 'Agenda', kind: 'fix', href: '/agenda' },
+    ],
+  },
+  {
+    id: '2026-12-24-dossier-calendar', date: '2026-12-24', title: 'Agenda del equipo y acceso con Google',
+    summary: 'El calendario y los módulos adoptan Dossier, y puedes recuperar tu perfil habitual al entrar.',
+    changes: [
+      { id: 'team-calendar-board', title: 'Vistas de mes y semana en la agenda', body: 'Revisa citas, actividades y vencimientos en el calendario. El superadmin puede combinar las agendas del CRM y los calendarios de Google que el equipo ya le haya compartido.', area: 'Agenda', kind: 'improvement', href: '/agenda' },
+      { id: 'remember-google-profile', title: 'Recuerda tu perfil de Google en este navegador', body: 'Si eliges recordar tu perfil, se muestra como acceso rápido al volver al inicio de sesión. Google sigue validando tu cuenta.', area: 'Acceso', kind: 'improvement', href: '/login' },
+    ],
+  },
+  {
+    id: '2026-12-04-background-traffic', date: '2026-12-04', title: 'Menos actividad en segundo plano',
+    summary: 'El CRM reduce las consultas automáticas cuando una pantalla o integración no las necesita.',
+    changes: [
+      { id: 'background-notification-queries', title: 'Avisos con menos comprobaciones repetidas', body: 'La comprobación de avisos ha reducido las solicitudes en segundo plano, especialmente cuando la pestaña no está visible.', area: 'Notificaciones', kind: 'improvement', href: '/' },
+      { id: 'whatsapp-paused', title: 'WhatsApp permanece en pausa', body: 'La bandeja muestra su estado y suspende las consultas y los envíos mientras la integración está deshabilitada.', area: 'WhatsApp', kind: 'improvement', href: '/whatsapp' },
+    ],
+  },
+  {
+    id: '2026-11-25-optional-payment-evidence', date: '2026-11-25', title: 'Confirma pagos aunque falte el comprobante',
+    summary: 'El expediente conserva la confirmación y la fecha efectiva del pago.',
+    changes: [
+      { id: 'optional-payment-evidence', title: 'Adjuntar comprobante es opcional', body: 'Si ya verificaste que el pago se recibió, marca la confirmación y registra la fecha efectiva. Añade una referencia o un comprobante cuando los tengas.', area: 'Pagos', kind: 'improvement', href: '/crm/pagos', minRole: 'ADMIN', tour: 'funcion:finanzas' },
+    ],
+  },
  {id:'2026-11-12-workflow-boards',date:'2026-11-12',title:'Etapas claras para cada caso',summary:'Seguimiento visual de siniestros y nuevas etapas comerciales.',changes:[
  {id:'claim-board',title:'Siniestros en un tablero con colores',body:'Sigue los casos de Autos por reparación y entrega o por pago de daños. Cambia entre tablero y lista. Los casos terminados dejan de generar avisos de seguimiento.',area:'Siniestros',kind:'feature',href:'/crm/siniestros'},
  {id:'prospect-issuance',title:'De la documentación a la emisión',body:'Documentación recibida permite solicitar emisión o pasar a Emitida. Da seguimiento a información adicional, reenvío y firma. Los datos y etapas anteriores se conservan.',area:'Prospectos',kind:'improvement',href:'/crm/prospectos'}]},

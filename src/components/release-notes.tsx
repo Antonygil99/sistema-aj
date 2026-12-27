@@ -1,24 +1,110 @@
 'use client';
+
 import Link from 'next/link';
-import { useState } from 'react';
-import { ArrowRight2, DocumentText, SearchNormal1, TickCircle } from '@/components/icons';
+import { useRef, useState } from 'react';
+import { ArrowRight2, DocumentText, SearchNormal1, CloseCircle } from '@/components/icons';
 import { changeKinds, filterReleases, type ChangeKind, type Release } from '@/modules/help/releases';
 import { TourButton } from './feature-discovery';
 import type { AccessRole } from '@/lib/access-policy';
-const dateLabel = (date: string) => new Intl.DateTimeFormat('es-MX', { dateStyle: 'long', timeZone: 'America/Mexico_City' }).format(new Date(`${date}T12:00:00-06:00`));
 
-export function ReleaseNotes({ items, role }: { items: Release[]; role: AccessRole }) {
-  const [query, setQuery] = useState(''), [kind, setKind] = useState<'all' | ChangeKind>('all');
-  const filtered = filterReleases(items, query, kind), count = filtered.reduce((sum, release) => sum + release.changes.length, 0);
+const dateFormat = new Intl.DateTimeFormat('es-MX', {dateStyle:'long', timeZone:'UTC'});
+const dateLabel = (date: string) => dateFormat.format(new Date(date + 'T00:00:00Z'));
+const filters = [
+  {value:'all', label:'Todos'},
+  {value:'feature', label:'Funciones'},
+  {value:'improvement', label:'Mejoras'},
+  {value:'fix', label:'Correcciones'},
+] as const;
+
+function ReleaseEntry({release, latest}: {release:Release; latest:boolean}) {
+  return <article className="release-entry" id={release.id} data-latest={latest || undefined} aria-labelledby={release.id + '-title'}>
+    <header className="release-entry-heading">
+      <div className="release-entry-title">
+        <h3 id={release.id + '-title'}>{release.title}</h3>
+        <p>{release.summary}</p>
+      </div>
+      <time className="release-date" dateTime={release.date}>{dateLabel(release.date)}</time>
+    </header>
+    <ul className="release-changes">{release.changes.map(change =>
+      <li className="release-change" key={change.id}>
+        <div className="release-change-copy">
+          <div className="release-change-meta">
+            <span>{change.area}</span>
+            <span className="release-kind" data-kind={change.kind}>{changeKinds[change.kind]}</span>
+          </div>
+          <h4>{change.title}</h4>
+          <p>{change.body}</p>
+        </div>
+        <div className="release-change-actions">
+          <Link className="release-open" href={change.href} prefetch={false}>
+            Abrir<ArrowRight2 aria-hidden="true"/><span className="sr-only"> {change.title}</span>
+          </Link>
+          {change.tour && <TourButton id={change.tour}/>}
+        </div>
+      </li>
+    )}</ul>
+  </article>;
+}
+
+export function ReleaseNotes({ items, role }: { items:Release[]; role:AccessRole }) {
+  const search = useRef<HTMLInputElement>(null);
+  const [query,setQuery] = useState('');
+  const [kind,setKind] = useState<'all' | ChangeKind>('all');
+  const filtered = filterReleases(items,query,kind);
+  const count = filtered.reduce((sum,release)=>sum + release.changes.length,0);
+  const latest = items[0];
+  function clearSearch() {
+    setQuery('');
+    search.current?.focus();
+  }
+  function reset() {
+    setKind('all');
+    clearSearch();
+  }
+
   return <div className="release-page">
-    <div className="release-heading"><div><span className="eyebrow">EL ESPACIO AJ SIGUE CRECIENDO</span><h1>Novedades</h1><p className="lead-small">Lo que ya puedes hacer, qué mejoró y cómo aprovecharlo.</p></div><span className="release-updated"><TickCircle aria-hidden="true"/>Actualizado el {dateLabel(items[0]?.date ?? '2026-10-27')}</span></div>
-    {role !== 'USER' ? <section className="release-spotlight" aria-labelledby="release-spotlight-title"><div className="release-spotlight-copy"><span className="release-eyebrow">PARA PROBAR HOY · CLIENTES</span><h2 id="release-spotlight-title">Menos captura.<br/>Más tiempo con tu cliente.</h2><p>Una ficha por cliente. Compártela por WhatsApp, deja que la complete y revisa sus respuestas en el expediente.</p><div className="release-actions"><TourButton id="funcion:ficha-cliente" className="button">Aprender a usar la ficha</TourButton><Link className="text-button" href="/crm/clientes?view=dossiers">Ir a expedientes<ArrowRight2 aria-hidden="true"/></Link></div><small>Enlace con código · Captura manual · Revisión antes de actualizar</small></div><div className="release-spotlight-art" role="img" aria-label="Ilustración de un formulario que llega a un expediente para su revisión"/></section> : null}
-    <section className="release-learning" aria-labelledby="release-learning-title"><div><h2 id="release-learning-title">Aprende haciendo</h2><p>Recorridos cortos sobre tu pantalla. Puedes cerrarlos o repetirlos cuando quieras.</p></div><div className="release-learning-actions"><TourButton id="modulo:whatsapp">Responder por WhatsApp</TourButton>{role !== 'USER' ? <TourButton id="funcion:finanzas">Pagos y renovaciones</TourButton> : <TourButton id="modulo:documentos">Organizar documentos</TourButton>}</div></section>
-    <div className="release-history-heading"><h2>Historial de cambios</h2><p>Funciones disponibles para tu rol. Las integraciones necesitan la cuenta y conexión del servicio correspondiente.</p></div>
-    <div className="release-filters"><label className="search-field"><SearchNormal1 aria-hidden="true"/><span className="sr-only">Buscar en novedades</span><input type="search" value={query} maxLength={100} onChange={e => setQuery(e.target.value)} placeholder="Buscar una función o módulo…"/></label><div className="segmented" role="group" aria-label="Tipo de cambio">{(['all', 'feature', 'improvement', 'fix'] as const).map(value => <button type="button" key={value} aria-pressed={kind === value} onClick={() => setKind(value)}>{value === 'all' ? 'Todos' : value === 'feature' ? 'Funciones' : value === 'improvement' ? 'Mejoras' : 'Correcciones'}</button>)}</div></div>
-    <p className="release-count" role="status">{count} cambio{count === 1 ? '' : 's'} · {filtered.length} entrega{filtered.length === 1 ? '' : 's'}</p>
-    <div className="release-history">{filtered.map(release => <section className="release-entry" key={release.id} id={release.id} aria-labelledby={`${release.id}-title`}><div className="release-date"><time dateTime={release.date}>{dateLabel(release.date)}</time><span>PUBLICADO</span></div><div className="release-entry-content"><h2 id={`${release.id}-title`}>{release.title}</h2><p className="release-summary">{release.summary}</p><ul className="release-changes">{release.changes.map(change => <li className="release-change" key={change.id}><div className="release-change-meta"><span className={`release-kind kind-${change.kind}`}>{changeKinds[change.kind]}</span><span>{change.area}</span></div><h3>{change.title}</h3><p>{change.body}</p><div className="release-actions"><Link className="text-button" href={change.href}>Abrir<ArrowRight2 aria-hidden="true"/><span className="sr-only"> {change.title}</span></Link>{change.tour ? <TourButton id={change.tour}/> : null}</div></li>)}</ul></div></section>)}</div>
-    {!filtered.length ? <div className="release-empty"><DocumentText aria-hidden="true"/><h2>No encontramos ese cambio</h2><p>Prueba con otro término o vuelve a mostrar todo el historial.</p><button type="button" className="button button-soft" onClick={() => { setQuery(''); setKind('all'); }}>Limpiar filtros</button></div> : null}
-    <aside className="release-next"><span className="release-eyebrow">EL SIGUIENTE CAPÍTULO</span><h2>Lo que sigue en preparación</h2><p>Más formatos de aseguradoras, cambios de Vida, firma electrónica y atención automática por WhatsApp. El piloto administrativo GMM ya está disponible en Trámites; las siguientes ampliaciones aparecerán aquí cuando se publiquen.</p></aside>
+    <div className="release-heading">
+      <div>
+        <h1>Novedades</h1>
+        <p>Consulta los cambios publicados y abre la sección correspondiente.</p>
+      </div>
+      {latest && <div className="release-updated">Última actualización <time dateTime={latest.date}>{dateLabel(latest.date)}</time></div>}
+    </div>
+
+    <details className="release-learning">
+      <summary>Recorridos guiados</summary>
+      <div className="release-learning-actions">
+        {role !== 'USER' && <TourButton id="funcion:ficha-cliente">Ficha del cliente</TourButton>}
+        {role !== 'USER' && <TourButton id="funcion:finanzas">Pagos y renovaciones</TourButton>}
+        <TourButton id="modulo:documentos">Organizar documentos</TourButton>
+      </div>
+    </details>
+
+    <section aria-labelledby="release-history-title">
+      <div className="release-history-heading">
+        <h2 id="release-history-title">Historial de cambios</h2>
+        <p className="release-count" role="status">{count} cambio{count === 1 ? '' : 's'} · {filtered.length} entrega{filtered.length === 1 ? '' : 's'}</p>
+      </div>
+      <div className="release-filters">
+        <div className="release-search">
+          <label htmlFor="release-search"><SearchNormal1 aria-hidden="true"/><span className="sr-only">Buscar en novedades</span></label>
+          <input ref={search} id="release-search" type="search" value={query} maxLength={100} onChange={event=>setQuery(event.target.value)} placeholder="Buscar un cambio o módulo…"/>
+          {query && <button type="button" aria-label="Limpiar búsqueda" onClick={clearSearch}><CloseCircle aria-hidden="true"/></button>}
+        </div>
+        <div className="release-segmented" role="group" aria-label="Tipo de cambio">
+          {filters.map(filter =>
+            <button type="button" key={filter.value} aria-pressed={kind === filter.value} onClick={()=>setKind(filter.value)}>{filter.label}</button>
+          )}
+        </div>
+      </div>
+      {filtered.length ? <div className="release-history">
+        {filtered.map(release=><ReleaseEntry key={release.id} release={release} latest={release.id === latest?.id}/>)}
+      </div> : <div className="release-empty">
+        <DocumentText aria-hidden="true"/>
+        <h3>No encontramos cambios</h3>
+        <p>Prueba con otro término o vuelve a mostrar todo el historial.</p>
+        <button type="button" className="button button-soft" onClick={reset}>Limpiar filtros</button>
+      </div>}
+    </section>
   </div>;
 }

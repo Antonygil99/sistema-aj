@@ -152,7 +152,7 @@ export const tours: Tour[] = [
     { title: 'Conserva la historia de la póliza', body: 'La renovación debe mantener el vínculo con la póliza anterior. Si otro asesor cambió los datos, actualiza y vuelve a revisar la propuesta antes de guardarla.' },
   ] },
   { id: 'modulo:novedades', kind: 'module', title: 'Novedades', summary: 'Funciones publicadas, mejoras y recorridos para aprender a usarlas.', route: '/novedades', steps: [
-    { targets: ['.release-spotlight', '.release-learning'], title: 'Descubre y aprende', body: 'Las funciones recientes tienen accesos para aprender sobre tu pantalla. Un recorrido no guarda registros, crea enlaces ni envía mensajes.' },
+    { targets: ['.release-heading', '.release-learning'], title: 'Novedades y recorridos', body: 'Mira la fecha de la última publicación y abre Recorridos guiados si quieres aprender sobre una pantalla.' },
     { targets: ['.release-filters'], title: 'Encuentra un cambio', body: 'Busca por función o módulo y filtra funciones, mejoras o correcciones. El historial muestra las opciones disponibles para tu rol.' },
     { targets: ['.release-history'], title: 'Qué se publicó y cuándo', body: 'Cada entrega agrupa cambios por fecha. Usa «Abrir» para ir a la función o «Ver recorrido» para repetir su explicación.' },
   ] },

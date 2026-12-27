@@ -79,14 +79,14 @@
 .workspace[data-layout=dossier] .delivery-owner{background:var(--subtle);color:var(--ink)}
 .workspace[data-layout=dossier] .delivery-empty{color:var(--quiet);border:1px dashed var(--edge);border-radius:9px;padding:14px}
 /* Secondary tools and drill-downs */
-.workspace[data-layout=dossier] :is(.document-panel,.resource-card,.assistant-list,.assistant-chat,.notice-card,.review-row,.mcp-panel,.release-entry,.drive-files-grid>article,.wa-list,.wa-thread,.file-card){background:var(--tile);border:var(--hairline);box-shadow:none;border-radius:13px}
-.workspace[data-layout=dossier] :is(.drive-files-path,.drive-breadcrumb,.wa-messages,.assistant-thread,.mcp-endpoint,.release-spotlight,.review-intro,.procedure-checklist,.audit-detail){background:var(--tile);border-color:var(--edge);color:var(--text)}
+.workspace[data-layout=dossier] :is(.document-panel,.resource-card,.assistant-list,.assistant-chat,.notice-card,.review-row,.mcp-panel,.drive-files-grid>article,.wa-list,.wa-thread,.file-card){background:var(--tile);border:var(--hairline);box-shadow:none;border-radius:13px}
+.workspace[data-layout=dossier] :is(.drive-files-path,.drive-breadcrumb,.wa-messages,.assistant-thread,.mcp-endpoint,.review-intro,.procedure-checklist,.audit-detail){background:var(--tile);border-color:var(--edge);color:var(--text)}
 .workspace[data-layout=dossier] .drive-file-preview{background:var(--surface);border-radius:10px}
 .workspace[data-layout=dossier][data-module=documentos] .file-card h3,.workspace[data-layout=dossier] .drive-files-grid h3{font-size:14px;line-height:1.4;overflow-wrap:anywhere}
-.workspace[data-layout=dossier] :is(.file-actions,.wa-thread-header,.wa-composer,.mcp-connection,.notice-actions,.assistant-head,.release-history-heading,.wizard-steps){border-color:var(--edge)}
+.workspace[data-layout=dossier] :is(.file-actions,.wa-thread-header,.wa-composer,.mcp-connection,.notice-actions,.assistant-head,.wizard-steps){border-color:var(--edge)}
 .workspace[data-layout=dossier] :is(.wa-avatar,.assistant-icon,.review-emblem,.notice-owner,.google-avatar){background:var(--subtle);color:var(--rose)}
 .workspace[data-layout=dossier] :is(.review-row,.resource-card,.notice-card,.drive-files-grid>article,.mcp-connection):focus-within{border-color:#756371}
-.workspace[data-layout=dossier] :is(.release-date,.release-count,.mcp-count,.delivery-date,.import-metrics strong,.procedure-metrics strong){font-variant-numeric:tabular-nums;color:var(--rose)}
+.workspace[data-layout=dossier] :is(.mcp-count,.delivery-date,.import-metrics strong,.procedure-metrics strong){font-variant-numeric:tabular-nums;color:var(--rose)}
 .workspace[data-layout=dossier] :is(.modal-panel,.contact-form,.resource-filters,.wizard-step,.settings-section) :is(input:not([type=checkbox],[type=radio],[type=file],[type=color]),textarea,select){background:var(--tile);border-color:var(--edge);color:var(--ink);border-radius:9px}
 .workspace[data-layout=dossier] :is(.modal-panel,.document-panel) :is(input,textarea)::placeholder{color:var(--muted-ink)}
 .workspace[data-layout=dossier] .modal-panel :is(header,footer){border-color:var(--edge)}
