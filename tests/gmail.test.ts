@@ -58,6 +58,21 @@ test('Gmail extracts readable text from HTML delivered as text/plain',async()=>{
   assert.equal((await subject('Si a < b, avísame.').open(base.id)).text,'Si a < b, avísame.');
 });
 
+test('Gmail compacts template padding without removing paragraph breaks',async()=>{
+  const padding = ('\u200b\u034f\u00a0\u200c  \n').repeat(80);
+  const htmlPadding = '<div>&nbsp;&#8203;<br>   <br><br></div>'.repeat(80);
+  const open = (mimeType:string,text:string) => gmailClient('token',undefined,async()=>Response.json({
+    ...base,snippet:'Oferta'+padding+'Disponible',payload:{mimeType,body:{data:encode(text)}},
+  })).open(base.id);
+  for (const letter of [
+    await open('text/plain', 'Hola\r\n'+padding+'Tu renovación está lista.\n\nSaludos'),
+    await open('text/html', '<p>Hola</p>'+htmlPadding+'<p>Tu renovación está lista.</p><br><p>Saludos</p>'),
+  ]) {
+    assert.equal(letter.text,'Hola\n\nTu renovación está lista.\n\nSaludos');
+    assert.equal(letter.snippet,'Oferta Disponible');
+  }
+});
+
 test('Gmail rejects other mailboxes, malformed identifiers and misconfigured Google projects',async()=>{
   assert.equal(inboxRequest.safeParse({q:'',userId:'someone-else'}).success,false);
   assert.equal(inboxRequest.safeParse({id:'../../profile'}).success,false);

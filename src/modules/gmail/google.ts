@@ -24,6 +24,18 @@ export type Summary = { id: string; from: string; subject: string; date: number;
 export type InboxPage = { messages: Summary[]; nextPageToken?: string };
 export type Letter = Summary & { text: string; truncated: boolean; attachments: string[] };
 
+// Email templates often use nonbreaking spaces and invisible characters as padding.
+function compactWhitespace(text: string) {
+  return text
+    .replace(/\r\n?/g, '\n')
+    .replace(/[\u034f\u200b\ufeff]/g, '')
+    .replace(/^[\p{Zs}\t\u200c]*$/gmu, '')
+    .replace(/[\p{Zs}\t\u200c]{3,}/gu, ' ')
+    .replace(/[\p{Zs}\t]+(?=\n)/gu, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 function asText(html: string) {
   let hidden = 0, out = '';
   const skip = new Set(['head','script','style','noscript','svg','template']);
@@ -33,10 +45,12 @@ function asText(html: string) {
       if (!hidden && ['br','div','p','tr','li','h1','h2','h3'].includes(name)) out += '\n';
     },
     onclosetag(name) { if (skip.has(name)) hidden--; },
-    ontext(value) { if (!hidden) out += value; },
+    ontext(value) {
+      if (!hidden) out += value.replace(/[ \t\n\r\f]+/g, ' ');
+    },
   });
   parser.end(html);
-  return out.replace(/\n{3,}/g, '\n\n').trim();
+  return compactWhitespace(out);
 }
 
 const htmlDocument = /^\s*(?:<\?xml\b[^>]*\?>\s*|<!--[\s\S]*?-->\s*)*(?:<!doctype\s+html\b|<(?:html|head|body)\b)/i;
@@ -48,7 +62,7 @@ function readablePlainText(text: string) {
     const decoded = decodeHTML(text);
     if (htmlDocument.test(decoded)) return asText(decoded);
   }
-  return text.trim();
+  return compactWhitespace(text);
 }
 
 function body(payload?: Part) {
@@ -86,7 +100,7 @@ function summary(message: Message): Summary {
   const header = (key: string) => message.payload?.headers?.find(h => h.name.toLowerCase() === key)?.value?.slice(0,1000);
   return { id: messageId.parse(message.id), from: header('from') || 'Remitente desconocido',
     subject: header('subject') || '(Sin asunto)', date: Number(message.internalDate),
-    unread: message.labelIds.includes('UNREAD'), snippet: decodeHTML(message.snippet ?? '').slice(0,350) };
+    unread: message.labelIds.includes('UNREAD'), snippet: compactWhitespace(decodeHTML(message.snippet ?? '')).replace(/[\s\u200c]+/gu,' ').slice(0,350) };
 }
 
 export function gmailClient(token: string, signal?: AbortSignal, transport = fetch) {
