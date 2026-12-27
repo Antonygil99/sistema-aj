@@ -1,4 +1,5 @@
 import { Parser } from 'htmlparser2';
+import { decodeHTML } from 'entities';
 import { z } from 'zod';
 
 export const gmailScope = 'https://www.googleapis.com/auth/gmail.readonly';
@@ -38,6 +39,18 @@ function asText(html: string) {
   return out.replace(/\n{3,}/g, '\n\n').trim();
 }
 
+const htmlDocument = /^\s*(?:<\?xml\b[^>]*\?>\s*|<!--[\s\S]*?-->\s*)*(?:<!doctype\s+html\b|<(?:html|head|body)\b)/i;
+
+function readablePlainText(text: string) {
+  if (htmlDocument.test(text)) return asText(text);
+  // Some senders escape an entire HTML document before labelling it as plain text.
+  if (/^\s*&(?:lt|#0*60|#x0*3c);/i.test(text)) {
+    const decoded = decodeHTML(text);
+    if (htmlDocument.test(decoded)) return asText(decoded);
+  }
+  return text.trim();
+}
+
 function body(payload?: Part) {
   const attachments: string[] = [];
   const plain: string[] = [], html: string[] = [];
@@ -59,7 +72,7 @@ function body(payload?: Part) {
     const encoded = part.body.data;
     if (encoded.length > remaining * 2) truncated = true;
     const text = Buffer.from(encoded.slice(0,remaining * 2), 'base64url').toString('utf8');
-    const value = isHtml ? asText(text) : text.trim();
+    const value = isHtml ? asText(text) : readablePlainText(text);
     if (value.length > remaining) truncated = true;
     if (value && remaining) (isHtml ? html : plain).push(value.slice(0,remaining));
     remaining = Math.max(0,remaining - value.length);
@@ -73,7 +86,7 @@ function summary(message: Message): Summary {
   const header = (key: string) => message.payload?.headers?.find(h => h.name.toLowerCase() === key)?.value?.slice(0,1000);
   return { id: messageId.parse(message.id), from: header('from') || 'Remitente desconocido',
     subject: header('subject') || '(Sin asunto)', date: Number(message.internalDate),
-    unread: message.labelIds.includes('UNREAD'), snippet: message.snippet?.slice(0,350) ?? '' };
+    unread: message.labelIds.includes('UNREAD'), snippet: decodeHTML(message.snippet ?? '').slice(0,350) };
 }
 
 export function gmailClient(token: string, signal?: AbortSignal, transport = fetch) {

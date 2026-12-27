@@ -46,6 +46,18 @@ test('Gmail reader returns text only, skips attachment data and refuses archived
   await assert.rejects(letter([]).open('../other'));
 });
 
+test('Gmail extracts readable text from HTML delivered as text/plain',async()=>{
+  const html = '<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "https://example.test/tracking"><html><head><style>.hidden{display:none}</style></head><body><p>Hola &amp; adiós</p><p>Tu cotización está lista.</p><script>hidden()</script></body></html>';
+  const subject = (text:string) => gmailClient('token',undefined,async()=>Response.json({...base,snippet:'Obt&eacute;n tu cotizaci&oacute;n',
+    payload:{mimeType:'text/plain',body:{data:encode(text)}}}));
+  for (const input of [html,html.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')]) {
+    const opened = await subject(input).open(base.id);
+    assert.equal(opened.text,'Hola & adiós\nTu cotización está lista.');
+    assert.equal(opened.snippet,'Obtén tu cotización');
+  }
+  assert.equal((await subject('Si a < b, avísame.').open(base.id)).text,'Si a < b, avísame.');
+});
+
 test('Gmail rejects other mailboxes, malformed identifiers and misconfigured Google projects',async()=>{
   assert.equal(inboxRequest.safeParse({q:'',userId:'someone-else'}).success,false);
   assert.equal(inboxRequest.safeParse({id:'../../profile'}).success,false);
