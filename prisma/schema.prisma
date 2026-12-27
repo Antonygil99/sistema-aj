@@ -612,8 +612,20 @@ model AuthUser {
   accounts AuthAccount[]
   audits AccessAudit[]
   calendarConnection CalendarConnection?
+  gmailConnection GmailConnection?
   calendarMeetings CalendarMeeting[]
 }
+// A separate opt-in. Tokens remain in AuthAccount, messages stay in Gmail.
+model GmailConnection {
+  userId String @id
+  user AuthUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accountId String?
+  connectNonce String?
+  connectExpiresAt DateTime?
+  connectedAt DateTime?
+  updatedAt DateTime @updatedAt
+}
+
 // Google credentials remain encrypted in AuthAccount; calendar ownership always comes from the session.
 model CalendarConnection {
   renewalLeaseUntil DateTime?

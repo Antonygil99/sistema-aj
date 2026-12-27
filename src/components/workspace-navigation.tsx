@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Book1, Category, DocumentFilter, Link2, MagicStar, More, Note, NotificationBing, TaskSquare, ShieldSecurity, UserOctagon, type Icon } from '@/components/icons';
-import { GoogleCalendarBrandIcon, WhatsAppBrandIcon } from './brand-icons';
+import { GmailBrandIcon, GoogleCalendarBrandIcon, WhatsAppBrandIcon } from './brand-icons';
 import { moduleIcons } from './module-icons';
 import { portalTarget } from './ui/modal';
 import { hasRole, type AccessRole } from '@/lib/access-policy';
@@ -13,6 +13,7 @@ type Destination = { href: string; label: string; icon: Icon; minimum?: AccessRo
 const primary: Destination[] = [
   { href: '/', label: 'Resumen', icon: Category },
   { href: '/whatsapp', label: 'WhatsApp', icon: WhatsAppBrandIcon },
+  { href: '/gmail', label: 'Gmail', icon: GmailBrandIcon, minimum: 'ADMIN' },
   { href: '/agenda', label: 'Mi agenda', icon: GoogleCalendarBrandIcon },
   { href: '/crm/prospectos', label: 'Prospectos', icon: moduleIcons.prospectos },
   { href: '/crm/clientes', label: 'Clientes', icon: moduleIcons.clientes },
@@ -78,7 +79,7 @@ export function WorkspaceNavigation({ role }: { role: AccessRole }) {
   }
   return <>
     <nav aria-label="Navegación principal" className="workspace-nav">
-      <div className="nav-group nav-essential">{primary.map(({ href, label: title, icon: Icon }) => { const label=href==='/agenda'&&role==='SUPERADMIN'?'Agenda del equipo':title; return <Link key={href} href={href} aria-current={active(href) ? 'page' : undefined} aria-label={label} data-tooltip={label}><Icon aria-hidden="true"/><span className="sidebar-label">{label}</span></Link>;})}</div>
+      <div className="nav-group nav-essential">{primary.filter(item => !item.minimum || hasRole(role,item.minimum)).map(({ href, label: title, icon: Icon }) => { const label=href==='/agenda'&&role==='SUPERADMIN'?'Agenda del equipo':title; return <Link key={href} href={href} prefetch={href === '/gmail' ? false : undefined} aria-current={active(href) ? 'page' : undefined} aria-label={label} data-tooltip={label}><Icon aria-hidden="true"/><span className="sidebar-label">{label}</span></Link>;})}</div>
       <div className="nav-group nav-more"><button ref={trigger} type="button" className={`sidebar-more-trigger${current ? ' is-active' : ''}`} aria-label={current ? `Más opciones · sección actual: ${current.label}` : 'Más opciones'} aria-expanded={open} aria-controls={open ? id : undefined} data-tooltip={current ? `Más · ${current.label}` : 'Más opciones'} onClick={() => open ? setPlace(null) : show()} onKeyDown={event => { if (event.key === 'ArrowDown' && !open) { event.preventDefault(); show(); } }}><More aria-hidden="true"/><span className="sidebar-label">Más</span>{current ? <span className="sidebar-more-dot" aria-hidden="true"/> : null}</button></div>
     </nav>
     {place && portalTarget() ? createPortal(<div ref={panel} id={id} className="sidebar-more-panel" style={place} onKeyDown={navigateKeys}><nav aria-label="Más secciones">{groups.map(group => <div className="sidebar-more-group" key={group.label}><p>{group.label}</p>{group.items.map(({ href, label, icon: Icon }) => <Link key={href} href={href} aria-current={active(href) ? 'page' : undefined} onClick={() => setPlace(null)}><Icon aria-hidden="true"/><span>{label}</span></Link>)}</div>)}</nav></div>, portalTarget()!) : null}

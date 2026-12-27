@@ -1,0 +1,128 @@
+import { Parser } from 'htmlparser2';
+import { z } from 'zod';
+
+export const gmailScope = 'https://www.googleapis.com/auth/gmail.readonly';
+const messageId = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
+export const inboxRequest = z.union([
+  z.strictObject({ id: messageId }),
+  z.strictObject({ q: z.string().trim().max(256), pageToken: z.string().min(1).max(2048).optional() }),
+]);
+
+export class GmailError extends Error {
+  constructor(readonly code: string, readonly status = 409) { super(code); }
+}
+
+type Part = {
+  mimeType?: string; filename?: string;
+  headers?: { name: string; value: string }[];
+  body?: { data?: string; attachmentId?: string };
+  parts?: Part[];
+};
+type Message = { id: string; internalDate: string; labelIds?: string[]; snippet?: string; payload?: Part };
+export type Summary = { id: string; from: string; subject: string; date: number; unread: boolean; snippet: string };
+export type InboxPage = { messages: Summary[]; nextPageToken?: string };
+export type Letter = Summary & { text: string; truncated: boolean; attachments: string[] };
+
+function asText(html: string) {
+  let hidden = 0, out = '';
+  const skip = new Set(['head','script','style','noscript','svg','template']);
+  const parser = new Parser({
+    onopentag(name) {
+      if (skip.has(name)) hidden++;
+      if (!hidden && ['br','div','p','tr','li','h1','h2','h3'].includes(name)) out += '\n';
+    },
+    onclosetag(name) { if (skip.has(name)) hidden--; },
+    ontext(value) { if (!hidden) out += value; },
+  });
+  parser.end(html);
+  return out.replace(/\n{3,}/g, '\n\n').trim();
+}
+
+function body(payload?: Part) {
+  const attachments: string[] = [];
+  const plain: string[] = [], html: string[] = [];
+  let remaining = 120000, truncated = false;
+  function visit(part: Part, depth: number) {
+    if (depth > 24) { truncated = true; return; }
+    const disposition = part.headers?.find(h => h.name.toLowerCase() === 'content-disposition');
+    if (part.filename || part.body?.attachmentId || /^attachment/i.test(disposition?.value ?? '')) {
+      if (attachments.length < 50) attachments.push(part.filename?.slice(0,240) || 'Archivo adjunto');
+      return;
+    }
+    if (part.mimeType?.startsWith('multipart/')) {
+      part.parts?.forEach(child => visit(child, depth + 1));
+      return;
+    }
+    if (!part.body?.data || !['text/plain','text/html'].includes(part.mimeType ?? '')) return;
+    const isHtml = part.mimeType === 'text/html';
+    if (isHtml && plain.length) return;
+    const encoded = part.body.data;
+    if (encoded.length > remaining * 2) truncated = true;
+    const text = Buffer.from(encoded.slice(0,remaining * 2), 'base64url').toString('utf8');
+    const value = isHtml ? asText(text) : text.trim();
+    if (value.length > remaining) truncated = true;
+    if (value && remaining) (isHtml ? html : plain).push(value.slice(0,remaining));
+    remaining = Math.max(0,remaining - value.length);
+  }
+  if (payload) visit(payload,0);
+  return { text: (plain.length ? plain : html).join('\n\n'), truncated, attachments };
+}
+
+function summary(message: Message): Summary {
+  if (!message.labelIds?.includes('INBOX')) throw new GmailError('NOT_IN_INBOX',404);
+  const header = (key: string) => message.payload?.headers?.find(h => h.name.toLowerCase() === key)?.value?.slice(0,1000);
+  return { id: messageId.parse(message.id), from: header('from') || 'Remitente desconocido',
+    subject: header('subject') || '(Sin asunto)', date: Number(message.internalDate),
+    unread: message.labelIds.includes('UNREAD'), snippet: message.snippet?.slice(0,350) ?? '' };
+}
+
+export function gmailClient(token: string, signal?: AbortSignal, transport = fetch) {
+  const deadline = AbortSignal.timeout(20000);
+  const abort = signal ? AbortSignal.any([signal,deadline]) : deadline;
+  async function read<T>(path: string, params: URLSearchParams): Promise<T> {
+    const response = await transport('https://gmail.googleapis.com/gmail/v1/users/me/' + path + '?' + params, {
+      headers: { Authorization: 'Bearer ' + token }, signal: abort, cache: 'no-store', redirect: 'error',
+    }).catch(() => { throw new GmailError('GMAIL_UNAVAILABLE',503); });
+    if (!response.ok) {
+      const error = (await response.json().catch(() => null))?.error;
+      const reason = error?.errors?.[0]?.reason;
+      if (response.status === 404) throw new GmailError('NOT_IN_INBOX',404);
+      if (response.status === 429 || ['rateLimitExceeded','userRateLimitExceeded','quotaExceeded'].includes(reason)) throw new GmailError('GMAIL_LIMIT',429);
+      if (reason === 'accessNotConfigured' || error?.details?.[0]?.reason === 'SERVICE_DISABLED') throw new GmailError('GMAIL_DISABLED',503);
+      if ([401,403].includes(response.status)) throw new GmailError('GMAIL_RECONNECT');
+      if (response.status === 400) throw new GmailError('GMAIL_QUERY',400);
+      throw new GmailError('GMAIL_UNAVAILABLE',503);
+    }
+    return response.json() as Promise<T>;
+  }
+  const metadata = 'id,labelIds,internalDate,snippet,payload(headers)';
+  return {
+    async verify(email: string) {
+      const profile = await read<{emailAddress:string}>('profile',new URLSearchParams({fields:'emailAddress'}));
+      if (profile.emailAddress?.toLowerCase() !== email.toLowerCase()) throw new GmailError('GMAIL_MISMATCH');
+    },
+    async list(q: string, pageToken?: string): Promise<InboxPage> {
+      const params = new URLSearchParams({ labelIds: 'INBOX', maxResults: '15', fields:'messages(id),nextPageToken' });
+      if (q) params.set('q',q);
+      if (pageToken) params.set('pageToken',pageToken);
+      const page = await read<{messages?: {id:string}[]; nextPageToken?:string}>('messages',params);
+      const ids = page.messages ?? [];
+      const messages: Summary[] = [];
+      for (let i = 0; i < ids.length; i += 5) {
+        const batch = await Promise.all(ids.slice(i,i+5).map(async ({id}) => {
+          const query = new URLSearchParams({format:'metadata',fields:metadata});
+          query.append('metadataHeaders','From');
+          query.append('metadataHeaders','Subject');
+          try { return summary(await read<Message>('messages/' + messageId.parse(id), query)); }
+          catch (error) { if (error instanceof GmailError && error.status === 404) return null; throw error; }
+        }));
+        for (const row of batch) if (row) messages.push(row);
+      }
+      return { messages, nextPageToken: page.nextPageToken };
+    },
+    async open(id: string): Promise<Letter> {
+      const message = await read<Message>('messages/' + messageId.parse(id), new URLSearchParams({format:'full', fields:'id,labelIds,internalDate,snippet,payload'}));
+      return { ...summary(message), ...body(message.payload) };
+    },
+  };
+}

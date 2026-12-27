@@ -1,0 +1,63 @@
+.workspace .gm {
+  --gm-line:var(--c-eceeef);--gm-paper:var(--c-ffffff);--gm-soft:var(--c-f6f7f8);
+  --gm-ink:var(--c-22272a);--gm-muted:var(--c-61676b);--gm-mark:var(--rose,#bc416e);
+  color:var(--gm-ink);font-size:14px;min-width:0;
+}
+.gm :is(h1,h2,h3,p) {margin:0;letter-spacing:normal}
+.gm h1 {font-size:22px;line-height:1.3}
+.gm h2 {font-size:20px;line-height:1.35}
+.gm p,.gm time,.gm-snippet,.gm-toolbar span,.gm-pages {color:var(--gm-muted);font-size:13px;line-height:1.55}
+.gm :is(button,a,input):focus-visible {outline:2px solid var(--gm-mark);outline-offset:-2px}
+.gm :is(button,a) {cursor:pointer}
+.gm button:disabled {opacity:.42;cursor:default}
+.gm-top,.gm-toolbar,.gm-toolbar form,.gm-pages,.gm-line,.gm-toolbar span,.gm .gm-action {display:flex;align-items:center;gap:10px}
+.gm-top {gap:14px;flex-wrap:wrap}
+.gm-top>div {flex:1;min-width:130px;overflow-wrap:anywhere}
+.gm .gm-action,.gm-pages button,.gm-toolbar button {
+  display:inline-flex;justify-content:center;align-items:center;gap:7px;color:var(--gm-ink);background:transparent;
+  border:1px solid var(--gm-line);padding:8px 12px;border-radius:9px;font:inherit;font-size:13px;text-decoration:none;
+}
+.gm .gm-action:hover,.gm-pages button:enabled:hover,.gm-toolbar button:hover {background:var(--gm-soft)}
+.gm-intro,.gm-split,.gm-toolbar form {background:var(--gm-paper);border:1px solid var(--gm-line);border-radius:14px}
+.gm-intro {max-width:510px;margin:clamp(32px,9vh,110px) auto;padding:clamp(22px,4vw,40px);display:grid;gap:16px;justify-items:start}
+.gm-intro>svg,.gm-intro>a {color:var(--gm-mark)}
+.gm-intro p {font-size:14px;line-height:1.6}
+.gm-intro a {font-size:13px;color:var(--gm-muted)}
+.gm-intro .button {margin-top:6px}
+.gm .gm-notice {margin-top:18px;color:var(--c-9b3b2a)}
+.gm-toolbar {margin:22px 0 14px}
+.gm-toolbar form {flex:1;max-width:560px;padding:4px 5px 4px 14px;min-width:0;border-radius:11px}
+.gm-toolbar form:focus-within {border-color:var(--gm-mark)}
+.gm-toolbar span {margin-left:auto;gap:6px}
+.gm-toolbar input {background:transparent;border:none;color:inherit;min-width:0;flex:1;font:inherit;padding:6px 0}
+.gm-toolbar input:focus-visible {outline:none}
+.gm-toolbar form button {border:0}
+.gm-toolbar button[type=submit] {background:var(--gm-soft);font-weight:600}
+.gm .gm-toolbar>.gm-action {height:42px;width:42px}
+.gm-split {display:grid;grid-template-columns:minmax(310px,34%) minmax(0,1fr);height:max(420px,calc(100dvh - 237px));overflow:hidden}
+.gm-index {display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--gm-line)}
+.gm-pages {padding:8px 14px;gap:4px;background:var(--gm-soft);border-bottom:1px solid var(--gm-line)}
+.gm-pages span {margin-right:auto}
+.gm-pages button {border:none;padding:7px;font-size:16px}
+.gm-rows,.gm-reader {overflow:auto;overscroll-behavior:contain}
+.gm-row {display:grid;grid-template-columns:minmax(0,1fr);gap:5px;background:transparent;border:0;border-bottom:1px solid var(--gm-line);width:100%;text-align:left;color:inherit;padding:16px 18px;font:inherit}
+.gm-row:hover {background:var(--gm-soft)}
+.gm-row[aria-current=true] {background:color-mix(in srgb,var(--gm-mark) 10%,transparent);box-shadow:inset 3px 0 var(--gm-mark)}
+.gm-line i {width:7px;height:7px;background:var(--gm-mark);border-radius:50%;flex-shrink:0}
+.gm-line strong,.gm-subject,.gm-snippet {white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.gm-line time {margin-left:auto;white-space:nowrap;font-size:12px}
+.gm-empty {text-align:center;align-self:center;padding:42px 20px}
+.gm-empty>*+* {margin-top:10px}
+.gm-reader {padding:clamp(18px,3vw,42px);overflow-wrap:anywhere}
+.gm-reader h2 {margin:24px 0 14px;font-size:23px}
+.gm-reader .gm-from {color:inherit}
+.gm-text {border-top:1px solid var(--gm-line);margin:20px 0;padding:20px 0;white-space:pre-wrap;line-height:1.7;font-size:15px}
+.gm-reader h3 {font-size:14px}
+.gm-reader a.gm-action {margin-top:18px}
+@media(max-width:900px) {
+  .gm-toolbar span,.gm-split[data-reading=false]>.gm-empty,.gm-split[data-reading=true]>.gm-index {display:none}
+  .gm-split {grid-template-columns:minmax(0,1fr);height:max(380px,calc(100dvh - 260px))}
+  .gm-index {border:0}
+  .gm-toolbar form {gap:5px;padding-left:9px}
+  .gm-toolbar form button {padding:8px}
+}
