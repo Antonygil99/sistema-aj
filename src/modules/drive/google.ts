@@ -36,7 +36,16 @@ export function driveGoogle(token:string,root:{folderId:string;resourceKey:strin
   }
   throw new DriveError('DRIVE_OUTSIDE_FOLDER',403);
  }
- return {file,withinRoot,async thumbnail(id:string,key?:string|null){
+ return {file,withinRoot,async recentFiles(){
+  const folder = await withinRoot(root.folderId);
+  if (folder.mimeType !== folderMime) throw new DriveError('DRIVE_FOLDER_INVALID');
+  const result = await get('files',{
+   q: "'" + driveId.parse(folder.id) + "' in parents and trashed = false and mimeType != '" + folderMime + "' and mimeType != 'application/vnd.google-apps.shortcut'",
+   fields:'files('+fields+',createdTime)',pageSize:'3',orderBy:'createdTime desc',supportsAllDrives:'true',includeItemsFromAllDrives:'true',
+  });
+  return z.object({files:z.array(fileSchema.extend({createdTime:z.iso.datetime().optional()})).default([])}).parse(result)
+   .files.filter(item=>item.parents?.includes(folder.id) && !item.trashed && item.mimeType!==folderMime && item.mimeType!=='application/vnd.google-apps.shortcut');
+ },async thumbnail(id:string,key?:string|null){
   const f=await withinRoot(id,key);if(!f.thumbnailLink)throw new DriveError('RECORD_NOT_FOUND',404);
   const u=new URL(f.thumbnailLink);if(u.protocol!=='https:'||u.username||u.password||u.port||!u.hostname.endsWith('.googleusercontent.com'))throw new DriveError('DRIVE_UNAVAILABLE',502);
   const response=await fetcher(u,{headers:{Authorization:'Bearer '+token},redirect:'error',cache:'no-store',signal:AbortSignal.timeout(12000)});

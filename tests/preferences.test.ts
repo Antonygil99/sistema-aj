@@ -10,7 +10,7 @@ test('las preferencias guardadas conservan solo valores válidos', () => {
   const read = readPreferences(stored);
   assert.deepEqual(read.views, { clientes: 'list', prospectos: 'board' });
   assert.deepEqual(read.tours, { enabled: true, seen: ['modulo:pagos'] });
-  assert.equal(read.theme, 'light');
+  assert.equal(read.theme, 'dossier-light');
   assert.equal(read.notifications.team, false);
   assert.equal(read.notifications.toasts, true);
   assert.equal(read.notifications.clearedAt, null);
@@ -36,6 +36,8 @@ test('el API rechaza vistas, temas, modelos o campos desconocidos', () => {
   assert.equal(preferencesPatch.safeParse({ theme: 'neon' }).success, false);
   assert.equal(readPreferences({ theme: 'dossier' }).theme, 'dossier');
   assert.equal(preferencesPatch.safeParse({ theme: 'dossier' }).success, true);
+  assert.equal(preferencesPatch.safeParse({ theme: 'dossier-light' }).success, true);
+  assert.equal(readPreferences({ theme: 'light' }).theme, 'light');
   assert.equal(preferencesPatch.safeParse({ theme: 'gradient' }).success, true);
   assert.equal(preferencesPatch.safeParse({ assistantModel: 'gpt-5' }).success, false);
   assert.equal(preferencesPatch.safeParse({ assistantModel: 'claude-fable-5-1' }).success, false);

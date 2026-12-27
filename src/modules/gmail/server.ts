@@ -22,7 +22,7 @@ export async function owner(request: Request) {
   return { id, email };
 }
 
-export async function grant(request: Request, userId: string, accountId?: string) {
+export async function grant(request: Pick<Request, 'headers' | 'signal'>, userId: string, accountId?: string) {
   const account = await getDb().authAccount.findFirst({
     where: { userId, providerId:'google', ...(accountId ? { id:accountId } : {}) },
     select: { id:true, scope:true, refreshToken:true, refreshTokenExpiresAt:true },

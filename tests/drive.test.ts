@@ -29,3 +29,20 @@ test('Drive thumbnails validate trusted image origin before sending credentials'
   if(target.includes('lh3.googleusercontent.com'))assert.equal((await api.thumbnail('proof-123')).type,'image/png');else{await assert.rejects(api.thumbnail('proof-123'),{code:'DRIVE_UNAVAILABLE'});assert.deepEqual(calls,['www.googleapis.com','www.googleapis.com']);}
  }
 });
+
+
+test('Drive home summary queries recent files only in the verified connected folder',async()=>{
+  const folderId = 'root-123';
+  const api = driveGoogle('fixture',{folderId,resourceKey:null},async(input)=>{
+    const url = new URL(String(input));
+    if (url.pathname.endsWith('/'+folderId)) return Response.json({id:folderId,name:'Equipo',mimeType:'application/vnd.google-apps.folder'});
+    assert.equal(url.searchParams.get('orderBy'),'createdTime desc');
+    assert.equal(url.searchParams.get('pageSize'),'3');
+    assert.match(url.searchParams.get('q')!,/^'root-123' in parents and trashed = false/);
+    return Response.json({files:[
+      {id:'mine-123',name:'Póliza',mimeType:'application/pdf',parents:[folderId],createdTime:'2026-12-27T13:00:00Z'},
+      {id:'other-123',name:'Otro',mimeType:'application/pdf',parents:['elsewhere-123']},
+    ]});
+  });
+  assert.deepEqual((await api.recentFiles()).map(file=>file.id),['mine-123']);
+});

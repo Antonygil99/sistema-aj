@@ -1,4 +1,5 @@
 'use client';
+import { isDossierTheme } from '@/modules/preferences';
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
 import { tourForPath } from '@/modules/help/tours';
@@ -26,8 +27,8 @@ export function AccountPanelsProvider({ role, children }: { role: Role; children
     openHelp: () => { setUsed(current => ({ ...current, help: true })); setPanel({ kind: 'help' }); },
     openSettings: (section = 'apariencia') => { setUsed(current => ({ ...current, settings: true })); setPanel({ kind: 'settings', section }); },
     darkActive,
-    toggleDark: () => update({ theme: darkActive() ? 'light' : 'dark' }),
-  }), [darkActive, update]);
+    toggleDark: () => update({ theme: isDossierTheme(preferences.theme) ? (darkActive() ? 'dossier-light' : 'dossier') : darkActive() ? 'light' : 'dark' }),
+  }), [darkActive, preferences.theme, update]);
   return <Context.Provider value={value}>{children}
     {used.help ? <HelpCenter open={panel?.kind === 'help'} onClose={() => setPanel(null)} role={role} current={tourForPath(pathname)} onStart={id => { setPanel(null); start(id); }}/> : null}
     {used.settings ? <SettingsDialog open={panel?.kind === 'settings'} section={panel?.kind === 'settings' ? panel.section : 'apariencia'} onClose={() => setPanel(null)} role={role}/> : null}

@@ -1,4 +1,5 @@
 'use client';
+import { isDossierTheme } from '@/modules/preferences';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -32,8 +33,8 @@ export function WorkspaceShell({ children, user, preferences }: { children: Reac
 // The theme attribute is server-rendered on the shell (no flash) and mirrored on <html> for what lives in <body>.
 function WorkspaceFrame({ children, user }: { children: ReactNode; user: AccountUser }) {
   const { preferences } = usePreferences();
-  const dossier = preferences.theme === 'dossier';
-  const palette = dossier ? 'dark' : preferences.theme;
+  const dossier = isDossierTheme(preferences.theme);
+  const palette = dossier ? (preferences.theme === 'dossier' ? 'dark' : 'light') : preferences.theme;
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.theme = palette;

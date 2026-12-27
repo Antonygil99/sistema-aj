@@ -1,0 +1,27 @@
+.workspace .home-integrations {min-width:0;margin:0 0 24px}
+.workspace[data-layout=dossier] .home-integrations {margin:0}
+.workspace .home-integrations>h2 {font-size:21px;margin:0 0 12px}
+.home-connection-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,278px),1fr));gap:12px}
+.home-connection {
+  min-width:0;padding:15px;border-radius:13px;border:1px solid var(--edge,var(--c-eceeef));
+  background:var(--tile,var(--c-ffffff));color:var(--c-22272a);
+}
+.home-connection header {display:flex;align-items:center;gap:9px;height:auto;min-height:43px;padding:0;border:0;flex-wrap:wrap}
+.home-connection-icon {display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:9px;background:var(--c-f3f5f5)}
+.home-connection header>div {flex:1;min-width:78px}
+.home-connection h3 {margin:0;font-size:14px;font-weight:650}
+.home-connection-status {display:inline-flex;align-items:center;gap:5px;color:var(--c-61676b);font-size:11px}
+.home-connection-status::before {content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.home-connection-status[data-status=ready] {color:var(--aj-good)}
+.home-connection-status:is([data-status=renew],[data-status=error]) {color:var(--aj-watch)}
+.home-connection .home-connection-action {display:inline-flex;align-items:center;gap:5px;margin-left:auto;color:inherit;font-size:12px;text-decoration:none;white-space:nowrap;padding:7px 8px;border-radius:7px;font-weight:600}
+.home-connection .home-connection-action:hover {background:var(--c-f3f5f5);color:var(--rose,var(--c-22272a))}
+.home-connection-detail,.home-connection-empty {color:var(--c-61676b);font-size:12px;margin:13px 0 0;line-height:1.5}
+.home-connection ul {list-style:none;margin:9px 0 0;padding:0}
+.home-connection li {display:flex;align-items:baseline;gap:8px;justify-content:space-between;border-top:1px solid var(--edge,var(--c-eceeef));padding:8px 0;font-size:12px}
+.home-connection li:last-child {padding-bottom:0}
+.home-connection li>div {min-width:0;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.home-connection li a {color:inherit;text-decoration:none;font-weight:600}
+.home-connection li a:hover {text-decoration:underline}
+.home-connection li span {display:block;color:var(--c-61676b);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
+.home-connection li .home-connection-date {flex:none}

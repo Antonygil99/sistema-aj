@@ -128,8 +128,8 @@ export function gmailClient(token: string, signal?: AbortSignal, transport = fet
       const profile = await read<{emailAddress:string}>('profile',new URLSearchParams({fields:'emailAddress'}));
       if (profile.emailAddress?.toLowerCase() !== email.toLowerCase()) throw new GmailError('GMAIL_MISMATCH');
     },
-    async list(q: string, pageToken?: string): Promise<InboxPage> {
-      const params = new URLSearchParams({ labelIds: 'INBOX', maxResults: '15', fields:'messages(id),nextPageToken' });
+    async list(q: string, pageToken?: string, limit = 15): Promise<InboxPage> {
+      const params = new URLSearchParams({ labelIds: 'INBOX', maxResults: String(limit), fields:'messages(id),nextPageToken' });
       if (q) params.set('q',q);
       if (pageToken) params.set('pageToken',pageToken);
       const page = await read<{messages?: {id:string}[]; nextPageToken?:string}>('messages',params);

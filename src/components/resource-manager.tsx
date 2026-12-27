@@ -1,4 +1,5 @@
 'use client';
+import { isDossierTheme } from '@/modules/preferences';
 import {useBrokerScope} from './ui/broker-scope';
 import {actorLines,canOperateLine,defaultLine} from '@/modules/areas/policy';
 import {nextClaimStages,isAutoClaimStage} from '@/modules/siniestros/pipeline';
@@ -68,7 +69,7 @@ export function ResourceManager({ slug, initial, canEdit, canDelete, initialQuer
   const fieldLabels = Object.fromEntries(config.fields.map(field => [field.name, field.label]));
   const [view, setView] = useState<'list' | 'board'>(config.board ? initialView : 'list');
   const { update: updatePreferences, preferences } = usePreferences();
-  const dossier=preferences.theme==='dossier';
+  const dossier=isDossierTheme(preferences.theme);
   const RowIcon=moduleIcons[slug];
   const chooseView = (next: 'list' | 'board') => { setView(next); if (isViewKey(slug)) updatePreferences({ views: { [slug]: next } }); };
   const load = useCallback(async (nextSkip: number, filters: Filters, quiet = false, take = PAGE) => {

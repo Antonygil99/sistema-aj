@@ -54,6 +54,14 @@ export function calendarGoogle(token: string, transport: typeof fetch = fetch) {
   }
   return {
     // Only invoked with primary or the server's verified team roster. Never use a broker's token here.
+    async upcoming(from: Date) {
+      const params = new URLSearchParams({
+        timeMin: from.toISOString(), singleEvents:'true', orderBy:'startTime', maxResults:'4',
+        fields:'items(id,summary,status,start,end,htmlLink)',
+      });
+      return z.object({items:z.array(googleEventSchema).default([])})
+        .parse(await call('?' + params, 'GET', undefined, 6000)).items;
+    },
     async listWindow(calendar: string, from: Date, to: Date) {
       const params = new URLSearchParams({ timeMin: from.toISOString(), timeMax: to.toISOString(),
         singleEvents: 'true', orderBy: 'startTime', maxResults: '1000', timeZone: calendarTimeZone,

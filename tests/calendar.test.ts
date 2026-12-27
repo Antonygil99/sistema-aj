@@ -120,3 +120,17 @@ test('solo se muestran enlaces HTTPS de Google Calendar y Google Meet', () => {
   assert.equal(safeGoogleLink('https://user:pass@calendar.google.com/event'), null);
   assert.equal(safeGoogleLink('https://meet.google.com/abc-defg-hij', true), 'https://meet.google.com/abc-defg-hij');
 });
+
+
+test('Calendar home summary only requests a small upcoming window on the primary calendar',async()=>{
+  const google = calendarGoogle('fixture',async(input,init)=>{
+    const url = new URL(String(input));
+    assert.ok(url.pathname.endsWith('/primary/events'));
+    assert.equal(url.searchParams.get('timeMin'),'2026-12-27T12:00:00.000Z');
+    assert.equal(url.searchParams.get('orderBy'),'startTime');
+    assert.equal(url.searchParams.get('maxResults'),'4');
+    assert.equal(init?.cache,'no-store');
+    return json({items:[{id:'upcoming',summary:'Seguimiento',start:{date:'2026-12-28'}}]});
+  });
+  assert.equal((await google.upcoming(new Date('2026-12-27T12:00:00Z')))[0]?.id,'upcoming');
+});

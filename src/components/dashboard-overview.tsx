@@ -16,13 +16,14 @@ function DeltaLine({ value }: { value: Delta }) {
 }
 export type Teammate = { email: string; name: string; image: string | null };
 // Presentational dashboard: receives already computed metrics (owner null = whole team).
-export function DashboardOverview({ m, owner, me: viewer, teammates, showAssistants = false }: { m: DashboardMetrics; owner: string | null; me: Teammate; teammates: Teammate[]; showAssistants?: boolean }) {
+export function DashboardOverview({ m, owner, me: viewer, teammates, showAssistants = false, integrations }: { m: DashboardMetrics; owner: string | null; me: Teammate; teammates: Teammate[]; showAssistants?: boolean; integrations?: import('react').ReactNode }) {
   const me = viewer.email;
   const funnelTotal = m.funnel.reduce((total, stage) => total + stage.count, 0);
   const funnelMax = Math.max(1, ...m.funnel.map(stage => stage.count));
   const scope = owner === me ? 'Tus números' : owner ? `Números de ${teammates.find(item => item.email === owner)?.name ?? owner}` : 'Todo el equipo';
   return <div className="overview">
     <section className="overview-heading"><div><div className="eyebrow">ESPACIO DE TRABAJO</div><h1>Un buen día para avanzar<span className="heading-dot">.</span></h1><p>Tu equipo, tus relaciones y cada siguiente paso.</p></div><Link className="button" href="/crm/prospectos"><ArrowRight aria-hidden="true"/>Ir a prospectos</Link></section>
+    {integrations}
     <div className="overview-section-label"><h2>Tu operación en {m.period.label}</h2>
       <nav className="segmented" aria-label="Ver números de">
         <Link href="/?owner=all" aria-current={owner === null ? 'page' : undefined}>Todo el equipo</Link>

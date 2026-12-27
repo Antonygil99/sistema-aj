@@ -10,7 +10,8 @@ const themes: { value: Theme; label: string; Icon: typeof Sun1 }[] = [
   { value: 'light', label: 'Claro', Icon: Sun1 },
   { value: 'dark', label: 'Oscuro', Icon: Moon },
   { value: 'system', label: 'Según el dispositivo', Icon: Monitor },
-  { value: 'dossier', label: 'Dossier', Icon: Folder2 },
+  { value: 'dossier-light', label: 'Dossier claro', Icon: Sun1 },
+  { value: 'dossier', label: 'Dossier oscuro', Icon: Folder2 },
   { value: 'gradient', label: 'Gradiente', Icon: Colorfilter },
 ];
 type SwitchKey = keyof Pick<NotificationSettings, 'team' | 'toasts' | 'payments' | 'renewals' | 'followUps' | 'emailProspects' | 'emailClaims' | 'emailAgenda' | 'emailDigest'>;

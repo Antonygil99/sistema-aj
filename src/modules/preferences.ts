@@ -7,7 +7,7 @@ export const viewOptions = {
   prospectos: ['board', 'list'],
   siniestros: ['board', 'list'],
 } as const;
-export const themeOptions = ['light', 'dark', 'system', 'gradient', 'dossier'] as const;
+export const themeOptions = ['light', 'dark', 'system', 'gradient', 'dossier', 'dossier-light'] as const;
 // Models the assistants can use (src/agents/server.ts reads the user's choice): light and inexpensive ones only,
 // from Anthropic and OpenAI. A stored choice that is no longer listed falls back to the default on read.
 export const assistantModels = [
@@ -21,6 +21,7 @@ export const providerLabels: Record<AssistantProvider, string> = { anthropic: 'A
 export type ViewKey = keyof typeof viewOptions;
 export type ViewValue<K extends ViewKey> = (typeof viewOptions)[K][number];
 export type Theme = (typeof themeOptions)[number];
+export const isDossierTheme = (theme: Theme) => theme === 'dossier' || theme === 'dossier-light';
 export type AssistantModel = (typeof assistantModels)[number]['id'];
 // emailProspects / emailClaims / emailAgenda / emailDigest: automatic emails (src/modules/email) for new records,
 // meetings and the morning summary.
@@ -40,7 +41,7 @@ export type PreferencesPatch = {
   assistantModel?: AssistantModel;
 };
 const defaultNotifications: NotificationSettings = { team: true, toasts: true, payments: true, renewals: true, followUps: true, emailProspects: true, emailClaims: true, emailAgenda: true, emailDigest: true, clearedAt: null, clearedReminders: null };
-export const defaultPreferences: Preferences = {noticeSchedule:defaultNoticeSchedule, renewalDays:[60,45,30], views: {}, tours: { enabled: false, seen: [] }, theme: 'light', notifications: defaultNotifications, assistantModel: 'claude-haiku-5-5' };
+export const defaultPreferences: Preferences = {noticeSchedule:defaultNoticeSchedule, renewalDays:[60,45,30], views: {}, tours: { enabled: false, seen: [] }, theme: 'dossier-light', notifications: defaultNotifications, assistantModel: 'claude-haiku-5-5' };
 export const MAX_SEEN = 100;
 export const TOUR_ID = /^[a-z0-9:-]{1,60}$/;
 export const REMINDER_KEY = /^[0-9:-]{1,60}$/;
