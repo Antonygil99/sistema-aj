@@ -2,6 +2,7 @@ import '../scripts/server-test-loader.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {gmailClient,gmailScope,inboxRequest} from '../src/modules/gmail/google';
+import {gmailSendScope, replyRequest, replyTarget} from '../src/modules/gmail/reply';
 import {sectionResults} from '../src/modules/search';
 import type {PrismaClient} from '../src/generated/prisma/client';
 
@@ -85,6 +86,48 @@ test('Gmail rejects other mailboxes, malformed identifiers and misconfigured Goo
   await assert.rejects(disabled.list(''),{code:'GMAIL_DISABLED'});
 });
 
+const replyHeaders = [
+  {name:'From',value:'Cliente <cliente@example.org>'},
+  {name:'Reply-To',value:'"Soporte, México" <respuestas@example.org>'},
+  {name:'Message-ID',value:'<original@example.org>'},
+  {name:'Subject',value:'Tu cotización'},
+  {name:'References',value:'<prior@example.org>'},
+];
+
+test('Gmail uses the original thread and explicit Reply-To in a UTF-8 MIME reply',async()=>{
+  let sent = false;
+  const google = gmailClient('token',undefined,async(url,init)=>{
+    if (!String(url).includes('/messages/send')) return Response.json({...base,threadId:'thread123',payload:{headers:replyHeaders}});
+    sent = true;
+    assert.equal(new Headers(init?.headers).get('Authorization'),'Bearer token');
+    assert.equal(init?.method,'POST');
+    const {threadId,raw} = JSON.parse(String(init?.body));
+    assert.equal(threadId,'thread123');
+    const [headers,body] = Buffer.from(raw,'base64url').toString().split('\r\n\r\n');
+    assert.match(headers,/From: broker@example.org\r\nTo: respuestas@example.org\r\n/);
+    assert.match(headers,/In-Reply-To: <original@example.org>/);
+    assert.match(headers,/References: <prior@example.org>\r\n <original@example.org>/);
+    assert.equal(Buffer.from(headers.match(/Subject: =\?UTF-8\?B\?([^?]+)/)![1],'base64').toString(),'Tu cotización');
+    assert.equal(Buffer.from(body,'base64').toString(),'Hola, confirmo tu renovación.\r\nGracias');
+    return Response.json({id:'sent123',threadId:'thread123'});
+  });
+  const prepared = await google.prepareReply(base.id,'broker@example.org','Hola, confirmo tu renovación.\nGracias');
+  assert.equal(sent,false);
+  assert.equal(await google.sendReply(prepared),'sent');
+  assert.ok(sent);
+});
+
+test('Gmail refuses headers that cannot be replied to safely in the same thread',()=>{
+  const requestId = 'e1ac921b-698f-4a5a-98b4-a65257c1513b';
+  assert.equal(replyRequest.safeParse({id:'a1',requestId,text:' hola ',from:'other@example.org'}).success,false);
+  assert.equal(replyRequest.safeParse({id:'a1',requestId,text:'hola',to:'other@example.org'}).success,false);
+  assert.equal(replyTarget('thread123',replyHeaders.filter(header=>header.name!=='Message-ID')),null);
+  for (const value of ['a@example.org, b@example.org','a@example.org\r\nBcc: b@example.org','Bad <a@example.org>, Other <b@example.org>']) {
+    assert.equal(replyTarget('thread123',replyHeaders.map(header=>header.name==='Reply-To'?{...header,value}:header)),null);
+  }
+  assert.equal(replyTarget('thread123',replyHeaders.filter(header=>header.name!=='Reply-To'))?.to,'cliente@example.org');
+});
+
 test('Gmail routes bind authorizations, inbox and disconnect to the signed-in broker',async t=>{
   const env = {...process.env};
   Object.assign(process.env,{DATABASE_URL:'postgresql://example.invalid/test',BETTER_AUTH_URL:'https://example.org',
@@ -98,9 +141,22 @@ test('Gmail routes bind authorizations, inbox and disconnect to the signed-in br
   const accounts:string[]=[];
   let pending='', callback='', linked='';
   let mailbox='one';
+  let sending = false, sentCount = 0, failedSend = false, archived = false;
+  const attempts = new Map<string,{result:string|null}>();
+  const keyFor = ({userId,requestId}:{userId:string;requestId:string})=>userId+'/'+requestId;
   state.ajDb={
     oauthResource:{findFirst:async()=>null,findMany:async()=>[],create:async()=>({})},
     accessGrant:{findUnique:async()=>({role:'ADMIN',enabled:true,productLines:[]})},
+    gmailReplyAttempt:{
+      findUnique:async({where}:{where:{userId_requestId:Parameters<typeof keyFor>[0]}})=>attempts.get(keyFor(where.userId_requestId)),
+      createMany:async({data:[key]}:{data:Parameters<typeof keyFor>})=>{
+        const id = keyFor(key);
+        if (attempts.has(id)) return {count:0};
+        attempts.set(id,{result:null});
+        return {count:1};
+      },
+      update:async({where,data}:{where:{userId_requestId:Parameters<typeof keyFor>[0]};data:{result:string}})=>attempts.set(keyFor(where.userId_requestId),data),
+    },
     gmailConnection:{
       upsert:async({create}:{create:{connectNonce:string}})=>{pending=create.connectNonce;},
       findFirst:async({where}:{where:{connectNonce:string;userId:string}})=>pending===where.connectNonce && where.userId==='one' ? {} : null,
@@ -109,10 +165,10 @@ test('Gmail routes bind authorizations, inbox and disconnect to the signed-in br
       deleteMany:async({where}:{where:{userId:string}})=>{removed=where.userId;},
     },
     authAccount:{findFirst:async({where}:{where:{userId:string;id:string}})=>{
-      if (!where.id) return {id:where.userId+'-google',scope:gmailScope,refreshToken:'mock'};
+      if (!where.id) return {id:where.userId+'-google',scope:sending ? gmailScope+','+gmailSendScope : gmailScope,refreshToken:'mock'};
       assert.equal(where.id,where.userId+'-google');
       accounts.push(where.userId);
-      return {id:where.id,scope:gmailScope,refreshToken:'mock'};
+      return {id:where.id,scope:sending ? gmailScope+','+gmailSendScope : gmailScope,refreshToken:'mock'};
     }},
   } as unknown as PrismaClient;
   const {getAuth}=await import('../src/lib/auth');
@@ -120,7 +176,7 @@ test('Gmail routes bind authorizations, inbox and disconnect to the signed-in br
   t.mock.method(auth.api,'getSession',async()=>({user:{id:broker,email:broker+'@example.org',emailVerified:true}}));
   t.mock.method(auth.api,'getAccessToken',async({body}:{body:{accountId:string}})=>({accessToken:body.accountId}));
   t.mock.method(auth.api,'linkSocialAccount',async({body}:{body:{scopes:string[];callbackURL:string;loginHint:string;additionalParams:Record<string,string>}})=>{
-    assert.deepEqual(body.scopes,[gmailScope]);
+    assert.deepEqual(body.scopes,sending?[gmailScope,gmailSendScope]:[gmailScope]);
     assert.equal(body.loginHint,'one@example.org');
     assert.equal(body.additionalParams.access_type,'offline');
     callback=body.callbackURL;
@@ -129,6 +185,13 @@ test('Gmail routes bind authorizations, inbox and disconnect to the signed-in br
   t.mock.method(globalThis,'fetch',async(_url:unknown,init:RequestInit)=>{
     assert.equal(new Headers(init.headers).get('authorization'),'Bearer '+broker+'-google');
     if (String(_url).includes('/profile?')) return Response.json({emailAddress:mailbox+'@example.org'});
+    if (String(_url).includes('/messages/send')) {
+      sentCount++;
+      return failedSend ? Response.json({error:{}},{status:503}) : Response.json({id:'sent123',threadId:'thread123'});
+    }
+    if (String(_url).includes('/messages/'+base.id)) {
+      return Response.json({...base,labelIds:archived?[]:base.labelIds,threadId:'thread123',payload:{headers:replyHeaders}});
+    }
     return Response.json({messages:[]});
   });
   const {POST}=await import('../src/app/api/gmail/messages/route');
@@ -162,4 +225,33 @@ test('Gmail routes bind authorizations, inbox and disconnect to the signed-in br
   assert.deepEqual(accounts,['one','two']);
   assert.equal((await DELETE(req('two',{},'DELETE'))).status,204);
   assert.equal(removed,'two');
+
+  const {POST:reply} = await import('../src/app/api/gmail/reply/route');
+  const submission = (user:string, key='a4f64b24-e31a-45e1-bf39-9e37199bd284', authorization?:string) => new Request('https://example.org/api/gmail/reply',{
+    method:'POST',headers:{origin:'https://example.org','X-AJ-User':user,...(authorization ? {authorization} : {})},
+    body:JSON.stringify({id:base.id,requestId:key,text:'Respuesta revisada'}),
+  });
+  assert.equal((await reply(submission('one'))).status,403);
+  assert.equal((await reply(submission('two',undefined,'Bearer integration'))).status,403);
+  assert.equal((await reply(submission('two'))).status,403);
+  assert.equal(sentCount,0);
+  sending = true;
+  broker='one';
+  const upgrade = await connect(new Request('https://example.org/api/gmail?send=1',{method:'POST',headers:{origin:'https://example.org','X-AJ-User':'one'}}));
+  assert.equal(upgrade.status,200);
+  assert.equal(await finishResult(),'send_connected');
+  const responses = await Promise.all([reply(submission('one')),reply(submission('one'))]);
+  assert.ok(responses.some(response=>response.ok));
+  assert.equal(sentCount,1);
+  assert.equal((await (await reply(submission('one'))).json()).result,'sent');
+  assert.equal(sentCount,1);
+  archived = true;
+  assert.equal((await reply(submission('one','f856d21a-9fa9-4c4c-a30d-3d75be77fd7e'))).status,404);
+  assert.equal(sentCount,1);
+  archived = false;
+  failedSend = true;
+  const uncertain = ()=>reply(submission('one','53798c75-194b-4e8d-9a31-fecc2dad0683'));
+  assert.equal((await (await uncertain()).json()).error,'GMAIL_SEND_UNKNOWN');
+  assert.equal((await (await uncertain()).json()).error,'GMAIL_SEND_UNKNOWN');
+  assert.equal(sentCount,2);
 });

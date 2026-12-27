@@ -1,11 +1,12 @@
 'use client';
-import { useEffect, useState } from 'react';
-import { FiArrowLeft, FiChevronLeft, FiChevronRight, FiExternalLink, FiInbox, FiLock, FiRefreshCw, FiSearch, FiX } from 'react-icons/fi';
+import { useEffect, useRef, useState } from 'react';
+import { FiArrowLeft, FiChevronLeft, FiChevronRight, FiExternalLink, FiInbox, FiLock, FiRefreshCw, FiSearch, FiSend, FiX } from 'react-icons/fi';
 import type { InboxPage, Letter } from '@/modules/gmail/google';
 import { useConfirm } from './ui/confirm';
+import { Modal } from './ui/modal';
 import { GmailBrandIcon } from './brand-icons';
 
-type Props = { userId:string; email:string; connected:boolean; result?:string };
+type Props = { userId:string; email:string; connected:boolean; canSend:boolean; result?:string };
 const errors: Record<string,string> = {
   denied:'No se completó la autorización. Vuelve a intentarlo con tu cuenta del CRM.',
   reconnect:'La solicitud venció. Inicia otra conexión desde aquí.',
@@ -13,6 +14,11 @@ const errors: Record<string,string> = {
   GMAIL_MISMATCH:'Elige la misma cuenta de Google que usas para iniciar sesión en AJ.',
   GMAIL_RECONNECT:'Vuelve a conectar tu cuenta y acepta el permiso de lectura de Gmail.',
   GMAIL_DISCONNECTED:'Esta cuenta se desconectó de AJ.',
+  GMAIL_SEND_PERMISSION:'Autoriza el permiso de envío en Google para responder desde esta cuenta.',
+  GMAIL_SEND_REJECTED:'Gmail rechazó la respuesta. Revisa el hilo o abre el original en Gmail.',
+  GMAIL_REPLY_INPUT:'Escribe una respuesta de hasta 10,000 caracteres.',
+  GMAIL_REPLY_UNAVAILABLE:'Este mensaje no admite una respuesta directa en AJ. Puedes abrirlo en Gmail.',
+  GMAIL_SEND_UNKNOWN:'No pudimos confirmar el envío. Revisa Enviados en Gmail antes de volver a responder.',
   GMAIL_QUERY:'No pudimos consultar esa página. Vuelve a buscar desde el inicio.',
   GMAIL_LIMIT:'Google ha limitado las consultas. Inténtalo de nuevo en unos minutos.',
   NOT_IN_INBOX:'Este mensaje ya no está en Recibidos. Actualiza la bandeja.',
@@ -43,7 +49,81 @@ function useMail<T>(userId:string, body:string) {
   return {data,error};
 }
 
-function Reader({id,userId,email,back}:{id:string;userId:string;email:string;back:()=>void}) {
+function ReplyActions({letter,email,userId,canSend,enableSend,busy}:{
+  letter:Letter; email:string; userId:string; canSend:boolean; enableSend:()=>void; busy:boolean;
+}) {
+  const [open,setOpen] = useState(false);
+  const [draft,setDraft] = useState('');
+  const [inFlight,setInFlight] = useState(false);
+  const [error,setError] = useState('');
+  const [sent,setSent] = useState<'sent'|'thread_unconfirmed'>();
+  const running = useRef(false);
+  const requestId = useRef<string | null>(null);
+  const original = 'https://mail.google.com/mail/?authuser='+encodeURIComponent(email)+'#all/'+(letter.threadId ?? letter.id);
+  const sentMailbox = 'https://mail.google.com/mail/?authuser='+encodeURIComponent(email)+'#sent';
+  const uncertain = error === 'GMAIL_SEND_UNKNOWN';
+  async function send() {
+    if (!draft.trim() || running.current || uncertain) return;
+    const id = requestId.current ?? crypto.randomUUID();
+    requestId.current = id;
+    running.current = true;
+    setInFlight(true);
+    setError('');
+    try {
+      const response = await fetch('/api/gmail/reply',{
+        method:'POST',cache:'no-store',
+        headers:{'Content-Type':'application/json','X-AJ-User':userId},
+        body:JSON.stringify({id:letter.id,text:draft,requestId:id}),
+      });
+      const data = await response.json().catch(()=>null);
+      if (response.ok && (data?.result === 'sent' || data?.result === 'thread_unconfirmed')) {
+        setSent(data.result);
+        setOpen(false);
+        setDraft('');
+        requestId.current = null;
+      } else {
+        const code = data?.error;
+        setError(typeof code === 'string' && code !== 'GMAIL_UNAVAILABLE' ? code : 'GMAIL_SEND_UNKNOWN');
+      }
+    } catch { setError('GMAIL_SEND_UNKNOWN'); }
+    finally { running.current = false; setInFlight(false); }
+  }
+  return <>
+    <div className="gm-reader-actions">
+      {letter.replyTo && !sent && (
+        canSend ? <button type="button" className="button" onClick={()=>setOpen(true)}><FiSend aria-hidden="true"/>{uncertain?'Ver estado del envío':draft?'Continuar respuesta':'Responder'}</button> :
+        <button type="button" className="button" onClick={enableSend} disabled={busy}><FiSend aria-hidden="true"/>Autorizar para responder</button>
+      )}
+      <a className="gm-action" href={original} target="_blank" rel="noreferrer">Abrir original en Gmail <FiExternalLink aria-hidden="true"/></a>
+    </div>
+    {!letter.replyTo && <p>Para responder a este mensaje, ábrelo en Gmail.</p>}
+    {sent && <p className="gm-reply-status" role="status">{sent === 'sent' ? 'Respuesta enviada en este hilo.' : 'Gmail aceptó el envío. Revisa en Enviados cómo quedó agrupada la respuesta.'} <a href={sentMailbox} target="_blank" rel="noreferrer">Ver Enviados</a></p>}
+    <Modal open={open} busy={inFlight} onClose={()=>setOpen(false)} title="Responder con Gmail" description={letter.subject} className="gm-compose"
+      footer={<>
+        <button type="button" className="text-button" onClick={()=>setOpen(false)} disabled={inFlight}>Cerrar</button>
+        <button type="submit" form="gmail-reply-form" className="button" disabled={inFlight || uncertain || !draft.trim()}>
+          <FiSend aria-hidden="true"/>{inFlight?'Enviando…':'Enviar respuesta'}
+        </button>
+      </>}>
+      <dl className="gm-reply-addresses">
+        <div><dt>De</dt><dd>{email}</dd></div>
+        <div><dt>Para</dt><dd>{letter.replyTo}</dd></div>
+      </dl>
+      <form id="gmail-reply-form" onSubmit={event=>{event.preventDefault();void send();}}>
+        <label className="form-field">Tu respuesta
+          <textarea data-autofocus maxLength={10000} rows={7} value={draft} readOnly={inFlight || uncertain}
+            onChange={event=>{setDraft(event.target.value);requestId.current=null;setError('');}} placeholder="Escribe tu respuesta…"/>
+        </label>
+      </form>
+      {error && <p className="gm-reply-error" role="alert">{problem(error)} {uncertain && <a href={sentMailbox} target="_blank" rel="noreferrer">Ver Enviados</a>}</p>}
+      {error === 'GMAIL_SEND_PERMISSION' && <button type="button" className="text-button" disabled={busy} onClick={enableSend}>Volver a autorizar Gmail</button>}
+    </Modal>
+  </>;
+}
+
+function Reader({id,userId,email,back,canSend,enableSend,busy}:{
+  id:string; userId:string; email:string; back:()=>void; canSend:boolean; enableSend:()=>void; busy:boolean;
+}) {
   const {data,error} = useMail<Letter>(userId,JSON.stringify({id}));
   return <article className="gm-reader" aria-label="Mensaje">
     <button className="gm-action" onClick={back}><FiArrowLeft/> Volver a Recibidos</button>
@@ -54,12 +134,12 @@ function Reader({id,userId,email,back}:{id:string;userId:string;email:string;bac
       <div className="gm-text" dir="auto">{data.text || 'Este mensaje no tiene texto disponible. Puedes ver el formato original en Gmail.'}</div>
       {data.truncated && <p>Vista parcial. Abre Gmail para ver el resto.</p>}
       {!!data.attachments.length && <><h3>Adjuntos en Gmail</h3><ul>{data.attachments.map((name,i)=><li key={i}>{name}</li>)}</ul></>}
-      <a className="gm-action" href={'https://mail.google.com/mail/?authuser='+encodeURIComponent(email)+'#all/'+id} target="_blank" rel="noreferrer">Abrir original en Gmail <FiExternalLink/></a>
+      <ReplyActions letter={data} userId={userId} email={email} canSend={canSend} enableSend={enableSend} busy={busy}/>
     </>}
   </article>;
 }
 
-function MailList({email,userId,query,change,connect,busy}:Pick<Props,'email'|'userId'> & {query:Query;change:(q:Query)=>void;connect:()=>void;busy:boolean}) {
+function MailList({email,userId,query,change,connect,busy,canSend,enableSend}:Pick<Props,'email'|'userId'|'canSend'> & {query:Query;change:(q:Query)=>void;connect:()=>void;busy:boolean;enableSend:()=>void}) {
   const {q,history} = query;
   const {data,error} = useMail<InboxPage>(userId,JSON.stringify({q,pageToken:history.at(-1)}));
   const [id,select] = useState('');
@@ -85,41 +165,42 @@ function MailList({email,userId,query,change,connect,busy}:Pick<Props,'email'|'u
         </button>)}
       </div>
     </div>
-    {id ? <Reader key={id} id={id} userId={userId} email={email} back={()=>select('')}/> :
+    {id ? <Reader key={id} id={id} userId={userId} email={email} canSend={canSend} enableSend={enableSend} busy={busy} back={()=>select('')}/> :
      <div className="gm-empty"><FiInbox size={30}/><h2>Selecciona un correo</h2><p>Leerlo aquí conserva su estado en Gmail.</p></div>}
   </div>;
 }
 
-export function GmailInbox({userId,email,connected,result}:Props) {
+export function GmailInbox({userId,email,connected,canSend,result}:Props) {
   const confirm = useConfirm();
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
   const [search,setSearch] = useState('');
   const [query,setQuery] = useState<Query & {version:number}>({q:'',history:[],version:0});
   function change(next:Query) { setQuery(prev=>({...next,version:prev.version+1})); }
-  async function manage(disconnect:boolean) {
+  async function manage(disconnect:boolean, enableSend = false) {
     if (disconnect && !await confirm({title:'¿Desconectar Gmail de AJ?',message:'AJ dejará de consultar tu bandeja. Drive y Calendar seguirán vinculados. Para retirar los permisos de Google, usa el panel de tu cuenta de Google.',confirmLabel:'Desconectar'})) return;
     setBusy(true);
     setError('');
     try {
-      const response = await fetch('/api/gmail',{method:disconnect?'DELETE':'POST',headers:{'X-AJ-User':userId},cache:'no-store'});
+      const response = await fetch(enableSend ? '/api/gmail?send=1' : '/api/gmail',{method:disconnect?'DELETE':'POST',headers:{'X-AJ-User':userId},cache:'no-store'});
       if (!response.ok) { setError((await response.json()).error || 'GMAIL_UNAVAILABLE'); setBusy(false); return; }
       if (disconnect) location.replace('/gmail');
       else location.assign((await response.json()).url);
     } catch { setError('GMAIL_UNAVAILABLE'); setBusy(false); }
   }
-  const issue = error || (result && result !== 'connected' ? result : '');
+  const issue = error || (result && !['connected','send_connected'].includes(result) ? result : '');
   return <section className="gm">
     <header className="gm-top">
       <GmailBrandIcon aria-hidden="true" width={26} height={26}/>
       <div><h1>Gmail</h1><p>{email}</p></div>
       {connected && <button className="gm-action" disabled={busy} onClick={()=>manage(true)}>Desconectar</button>}
     </header>
+    {result === 'send_connected' && !error && <p className="gm-reply-status" role="status">Ya puedes responder desde tu cuenta de Gmail.</p>}
     {issue && <p className="gm-notice" role="alert">{problem(issue)}</p>}
     {!connected ? <div className="gm-intro">
       <FiLock size={24}/><h2>Tu bandeja privada en AJ</h2>
       <p>Busca y lee los correos de Recibidos, incluidos los personales. Solo tú podrás verlos desde tu cuenta.</p>
-      <p>Google pedirá acceso de lectura a tu buzón. AJ mostrará únicamente Recibidos, sin marcar mensajes como leídos, enviar respuestas ni compartir correos con asistentes.</p>
+      <p>Google pedirá acceso de lectura a tu buzón. AJ muestra Recibidos y conserva su estado de lectura. Puedes autorizar el envío por separado cuando quieras responder.</p>
       <button className="button" disabled={busy} onClick={()=>manage(false)}><GmailBrandIcon aria-hidden="true"/>{busy?'Conectando…':'Conectar Gmail'}</button>
       <a href="/privacidad" target="_blank" rel="noreferrer">Política de privacidad</a>
     </div> : <>
@@ -130,9 +211,9 @@ export function GmailInbox({userId,email,connected,result}:Props) {
           <button type="submit">Buscar</button>
         </form>
         <button className="gm-action" aria-label="Actualizar bandeja" title="Actualizar bandeja" onClick={()=>change({q:query.q,history:[]})}><FiRefreshCw/></button>
-        <span><FiLock/> Privado · Solo lectura</span>
+        <span><FiLock/> Privado · {canSend?'Respuestas manuales':'Solo lectura'}</span>
       </div>
-      <MailList key={query.version} email={email} userId={userId} query={query} change={change} connect={()=>manage(false)} busy={busy}/>
+      <MailList key={query.version} email={email} userId={userId} query={query} change={change} connect={()=>manage(false)} enableSend={()=>manage(false,true)} canSend={canSend} busy={busy}/>
     </>}
   </section>;
 }

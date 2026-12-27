@@ -8,18 +8,19 @@ export async function GET(request: Request) {
   if (user.denied) return user.denied;
   let result = 'reconnect';
   try {
-    const attempt = z.uuid().parse(new URL(request.url).searchParams.get('attempt'));
+    const params = new URL(request.url).searchParams;
+    const attempt = z.uuid().parse(params.get('attempt'));
     const where = {userId:user.id, connectNonce:nonce(attempt)};
     const db = getDb();
     const pending = await db.gmailConnection.findFirst({where:{...where,connectExpiresAt:{gt:new Date()}}});
     if (pending) {
-      const {accountId,gmail} = await grant(request,user.id);
+      const {accountId,gmail,canSend} = await grant(request,user.id);
       await gmail.verify(user.email);
       const saved = await db.gmailConnection.updateMany({
         where:{...where,connectExpiresAt:{gt:new Date()}},
         data:{accountId,connectedAt:new Date(),connectNonce:null,connectExpiresAt:null},
       });
-      if (saved.count === 1) result = 'connected';
+      if (saved.count === 1) result = params.get('send') === '1' ? (canSend ? 'send_connected' : 'GMAIL_SEND_PERMISSION') : 'connected';
     }
   } catch (error) {
     if (error instanceof GmailError) result = error.code;

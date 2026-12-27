@@ -1,9 +1,9 @@
 import { Parser } from 'htmlparser2';
 import { decodeHTML } from 'entities';
 import { z } from 'zod';
+import { gmailId as messageId, replyMime, replyTarget } from './reply';
 
 export const gmailScope = 'https://www.googleapis.com/auth/gmail.readonly';
-const messageId = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
 export const inboxRequest = z.union([
   z.strictObject({ id: messageId }),
   z.strictObject({ q: z.string().trim().max(256), pageToken: z.string().min(1).max(2048).optional() }),
@@ -19,10 +19,10 @@ type Part = {
   body?: { data?: string; attachmentId?: string };
   parts?: Part[];
 };
-type Message = { id: string; internalDate: string; labelIds?: string[]; snippet?: string; payload?: Part };
+type Message = { id: string; threadId?: string; internalDate: string; labelIds?: string[]; snippet?: string; payload?: Part };
 export type Summary = { id: string; from: string; subject: string; date: number; unread: boolean; snippet: string };
 export type InboxPage = { messages: Summary[]; nextPageToken?: string };
-export type Letter = Summary & { text: string; truncated: boolean; attachments: string[] };
+export type Letter = Summary & { text: string; truncated: boolean; attachments: string[]; replyTo:string | null; threadId:string | null };
 
 // Email templates often use nonbreaking spaces and invisible characters as padding.
 function compactWhitespace(text: string) {
@@ -122,6 +122,14 @@ export function gmailClient(token: string, signal?: AbortSignal, transport = fet
     }
     return response.json() as Promise<T>;
   }
+  async function original(id:string, full:boolean) {
+    const params = new URLSearchParams({
+      format:full ? 'full' : 'metadata',
+      fields:full ? 'id,threadId,labelIds,internalDate,snippet,payload' : 'threadId,labelIds,payload(headers)',
+    });
+    if (!full) for (const name of ['From','Reply-To','Subject','Message-ID','References']) params.append('metadataHeaders',name);
+    return read<Message>('messages/' + messageId.parse(id),params);
+  }
   const metadata = 'id,labelIds,internalDate,snippet,payload(headers)';
   return {
     async verify(email: string) {
@@ -148,8 +156,34 @@ export function gmailClient(token: string, signal?: AbortSignal, transport = fet
       return { messages, nextPageToken: page.nextPageToken };
     },
     async open(id: string): Promise<Letter> {
-      const message = await read<Message>('messages/' + messageId.parse(id), new URLSearchParams({format:'full', fields:'id,labelIds,internalDate,snippet,payload'}));
-      return { ...summary(message), ...body(message.payload) };
+      const message = await original(id,true);
+      return { ...summary(message), ...body(message.payload),
+        replyTo:replyTarget(message.threadId,message.payload?.headers)?.to ?? null,
+        threadId:messageId.safeParse(message.threadId).data ?? null,
+      };
+    },
+    async prepareReply(id:string, sender:string, text:string) {
+      const message = await original(id,false);
+      if (!message.labelIds?.includes('INBOX')) throw new GmailError('NOT_IN_INBOX',404);
+      const target = replyTarget(message.threadId,message.payload?.headers);
+      if (!target) throw new GmailError('GMAIL_REPLY_UNAVAILABLE',422);
+      return {threadId:target.threadId,raw:replyMime(sender,target,text)};
+    },
+    async sendReply(reply:{threadId:string;raw:string}):Promise<'sent'|'thread_unconfirmed'> {
+      const response = await transport('https://gmail.googleapis.com/gmail/v1/users/me/messages/send?fields=id%2CthreadId',{
+        method:'POST', headers:{Authorization:'Bearer ' + token,'Content-Type':'application/json'},
+        body:JSON.stringify(reply), signal:AbortSignal.timeout(15000),cache:'no-store',redirect:'error',
+      }).catch(()=>{throw new GmailError('GMAIL_SEND_UNKNOWN',502);});
+      if (response.status === 429) throw new GmailError('GMAIL_LIMIT',429);
+      if ([401,403].includes(response.status)) {
+        const reason = (await response.json().catch(()=>null))?.error?.errors?.[0]?.reason;
+        if (['rateLimitExceeded','userRateLimitExceeded','quotaExceeded'].includes(reason)) throw new GmailError('GMAIL_LIMIT',429);
+        throw new GmailError('GMAIL_SEND_PERMISSION',403);
+      }
+      if ([400,404,422].includes(response.status)) throw new GmailError('GMAIL_SEND_REJECTED',422);
+      if (!response.ok) throw new GmailError('GMAIL_SEND_UNKNOWN',502);
+      const sent = z.object({id:messageId,threadId:messageId}).safeParse(await response.json().catch(()=>null));
+      return sent.success && sent.data.threadId === reply.threadId ? 'sent' : 'thread_unconfirmed';
     },
   };
 }

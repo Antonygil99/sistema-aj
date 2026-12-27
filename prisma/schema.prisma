@@ -613,6 +613,7 @@ model AuthUser {
   audits AccessAudit[]
   calendarConnection CalendarConnection?
   gmailConnection GmailConnection?
+  gmailReplyAttempts GmailReplyAttempt[]
   calendarMeetings CalendarMeeting[]
 }
 // A separate opt-in. Tokens remain in AuthAccount, messages stay in Gmail.
@@ -624,6 +625,17 @@ model GmailConnection {
   connectExpiresAt DateTime?
   connectedAt DateTime?
   updatedAt DateTime @updatedAt
+}
+
+// Only the outcome and request identity are retained to prevent duplicate sends.
+model GmailReplyAttempt {
+  userId String
+  requestId String
+  user AuthUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+  result String?
+  createdAt DateTime @default(now())
+  @@id([userId, requestId])
+  @@index([createdAt])
 }
 
 // Google credentials remain encrypted in AuthAccount; calendar ownership always comes from the session.

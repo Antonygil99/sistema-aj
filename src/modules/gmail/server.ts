@@ -4,6 +4,11 @@ import { authenticate } from '@/lib/api';
 import { getDb } from '@/lib/db';
 import { getAuth } from '@/lib/auth';
 import { gmailClient, GmailError, gmailScope } from './google';
+import { gmailSendScope } from './reply';
+
+export function hasGmailSend(scope:string | null | undefined) {
+  return scope?.split(/[\s,]+/).includes(gmailSendScope) === true;
+}
 
 export const noStore = { 'Cache-Control':'private, no-store', 'Referrer-Policy':'no-referrer' };
 export function failure(error: unknown) {
@@ -33,6 +38,6 @@ export async function grant(request: Pick<Request, 'headers' | 'signal'>, userId
   try {
     const token = await getAuth()!.api.getAccessToken({ headers:request.headers, body:{ accountId:account.id } });
     if (!token.accessToken || (token.accessTokenExpiresAt && new Date(token.accessTokenExpiresAt) <= new Date())) throw new GmailError('GMAIL_RECONNECT');
-    return { accountId:account.id, gmail:gmailClient(token.accessToken,request.signal) };
+    return { accountId:account.id, canSend:hasGmailSend(account.scope), gmail:gmailClient(token.accessToken,request.signal) };
   } catch { throw new GmailError('GMAIL_RECONNECT'); }
 }

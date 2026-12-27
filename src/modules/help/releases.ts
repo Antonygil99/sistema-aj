@@ -9,6 +9,13 @@ export type Release = { id: string; date: string; title: string; summary: string
 // do not derive user-facing promises from commit messages or a third-party approval state at runtime.
 export const releases: Release[] = [
   {
+    id: '2026-12-26-gmail-replies', date: '2026-12-26', title: 'Responde desde tu cuenta de Gmail',
+    summary: 'Autoriza el envío y continúa una conversación desde su hilo en Sistema AJ.',
+    changes: [
+      { id: 'gmail-manual-replies', title: 'Respuesta manual desde Recibidos', body: 'Abre un correo, revisa el remitente y el destinatario, escribe y pulsa Enviar respuesta. Gmail registra la respuesta en Enviados y el CRM usa el hilo del mensaje original. Cada broker debe autorizar el envío con su propia cuenta.', area: 'Gmail', kind: 'feature', href: '/gmail', minRole: 'ADMIN' },
+    ],
+  },
+  {
     id: '2026-12-26-dossier-home', date: '2026-12-26', title: 'Dossier e integraciones en Inicio',
     summary: 'El espacio de trabajo tiene dos variantes y reúne tus conexiones en un solo lugar.',
     changes: [

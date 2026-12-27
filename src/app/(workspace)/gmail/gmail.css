@@ -53,7 +53,16 @@
 .gm-reader .gm-from {color:inherit}
 .gm-text {border-top:1px solid var(--gm-line);margin:20px 0;padding:20px 0;white-space:pre-wrap;line-height:1.7;font-size:15px}
 .gm-reader h3 {font-size:14px}
-.gm-reader a.gm-action {margin-top:18px}
+.gm-reader-actions {display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 10px}
+.gm-reader-actions>a {white-space:normal}
+.gm-reply-status {margin:12px 0;color:var(--aj-good,var(--c-336b4c))}
+.gm-reply-status a,.gm-reply-error a {color:inherit;text-decoration:underline}
+.gm-compose .gm-reply-addresses {display:grid;gap:8px;margin:0 0 16px;font-size:13px}
+.gm-compose .gm-reply-addresses div {display:grid;grid-template-columns:42px minmax(0,1fr);gap:10px}
+.gm-compose dt {color:var(--c-61676b)}
+.gm-compose dd {margin:0;overflow-wrap:anywhere}
+.gm-compose textarea {width:100%;min-height:154px;resize:vertical}
+.gm-compose .gm-reply-error {color:var(--aj-late,var(--c-9b3b2a));font-size:13px;line-height:1.5}
 @media(max-width:900px) {
   .gm-toolbar span,.gm-split[data-reading=false]>.gm-empty,.gm-split[data-reading=true]>.gm-index {display:none}
   .gm-split {grid-template-columns:minmax(0,1fr);height:max(380px,calc(100dvh - 260px))}

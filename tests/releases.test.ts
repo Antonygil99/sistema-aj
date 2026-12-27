@@ -39,7 +39,9 @@ test('la búsqueda de novedades combina texto sin acentos con el tipo elegido', 
 
 test('el historial incluye las mejoras recientes y restringe Gmail a sus roles', () => {
   const admin = visibleReleases('ADMIN');
-  assert.equal(admin[0].id, '2026-12-26-dossier-home');
+  assert.ok(admin.slice(0,3).some(release => release.id === '2026-12-26-dossier-home'));
+  assert.ok(admin.some(release => release.id === '2026-12-26-gmail-replies'));
+  assert.ok(!visibleReleases('USER').some(release => release.id === '2026-12-26-gmail-replies'));
   assert.ok(filterReleases(admin, 'gmail espacios', 'fix').some(release => release.changes.some(change => change.id === 'gmail-clean-reader')));
   assert.ok(!filterReleases(visibleReleases('USER'), 'gmail', 'feature').some(release => release.id === '2026-12-26-gmail'));
   assert.ok(admin.some(release => release.id === '2026-11-25-optional-payment-evidence'));
