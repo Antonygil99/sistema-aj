@@ -46,10 +46,10 @@ export function isProductImageKey(key: string) {
   return /^aj\/products\/[a-f0-9-]{36}\.(jpe?g|png|webp)$/.test(key);
 }
 
-export async function boundedFormData(request: Request) {
+export async function boundedFormData(request: Request, limit = MAX_REQUEST_BYTES) {
   if (!request.headers.get('content-type')?.startsWith('multipart/form-data;')) throw new FileError('MULTIPART_REQUIRED', 415);
   const length = Number(request.headers.get('content-length'));
-  if (Number.isFinite(length) && length > MAX_REQUEST_BYTES) throw new FileError('FILE_SIZE_INVALID', 413);
+  if (Number.isFinite(length) && length > limit) throw new FileError('FILE_SIZE_INVALID', 413);
   if (!request.body) throw new FileError('FILE_REQUIRED', 400);
   const reader = request.body.getReader();
   const parts: Uint8Array[] = [];
@@ -59,7 +59,7 @@ export async function boundedFormData(request: Request) {
       const { value, done } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > MAX_REQUEST_BYTES) { await reader.cancel(); throw new FileError('FILE_SIZE_INVALID', 413); }
+      if (size > limit) { await reader.cancel(); throw new FileError('FILE_SIZE_INVALID', 413); }
       parts.push(value);
     }
   } finally { reader.releaseLock(); }

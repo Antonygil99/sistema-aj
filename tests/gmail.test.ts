@@ -2,7 +2,8 @@ import '../scripts/server-test-loader.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {gmailClient,gmailScope,inboxRequest} from '../src/modules/gmail/google';
-import {gmailSendScope, replyRequest, replyTarget} from '../src/modules/gmail/reply';
+import {gmailSendScope, replyMime, replyRequest, replyTarget} from '../src/modules/gmail/reply';
+import {renderRichText,inlineImageIds} from '../src/modules/email/rich-text';
 import {sectionResults} from '../src/modules/search';
 import type {PrismaClient} from '../src/generated/prisma/client';
 
@@ -111,10 +112,32 @@ test('Gmail uses the original thread and explicit Reply-To in a UTF-8 MIME reply
     assert.equal(Buffer.from(body,'base64').toString(),'Hola, confirmo tu renovación.\r\nGracias');
     return Response.json({id:'sent123',threadId:'thread123'});
   });
-  const prepared = await google.prepareReply(base.id,'broker@example.org','Hola, confirmo tu renovación.\nGracias');
+  const target = await google.replyContext(base.id);
+  const prepared = {threadId:target.threadId,raw:replyMime('broker@example.org',target,'Hola, confirmo tu renovación.\nGracias')};
   assert.equal(sent,false);
   assert.equal(await google.sendReply(prepared),'sent');
   assert.ok(sent);
+});
+
+test('Gmail sends HTML with a text alternative, inline images and downloadable files',()=>{
+  const id = 'a4f64b24-e31a-45e1-bf39-9e37199bd284';
+  const text = '**Hola**\n- Revisa el recibo\n[!Abrir detalles](https://example.org/recibos)\n![Carátula](cid:'+id+')';
+  const target = replyTarget('thread123',replyHeaders)!;
+  const html = renderRichText(text,false,{buttons:true,images:{[id]:'cid:'+id+'@sistema-aj'}});
+  const raw = Buffer.from(replyMime('broker@example.org',target,{text,rich:true,files:[
+    {name:'carátula.png',mimeType:'image/png',bytes:new Uint8Array([1,2]),inlineId:id},
+    {name:'recibo.pdf',mimeType:'application/pdf',bytes:Buffer.from('%PDF-demo')},
+  ]}),'base64url').toString();
+  assert.ok(raw.includes('multipart/mixed'));
+  assert.ok(raw.includes('multipart/alternative'));
+  assert.ok(raw.includes('multipart/related'));
+  assert.ok(raw.includes('Content-ID: <'+id+'@sistema-aj>'));
+  assert.ok(raw.includes('Content-Disposition: attachment; filename="recibo.pdf"'));
+  assert.match(html,/<strong>Hola<\/strong>.*<ul>/);
+  assert.match(html,/data-email-button="true"/);
+  assert.ok(!renderRichText('[!Abrir](javascript:alert)\n![Logo](https://example.org/pixel)',false,{buttons:true}).includes('<img'));
+  assert.ok(!renderRichText('[!Abrir](javascript:alert)',false,{buttons:true}).includes('<a'));
+  assert.deepEqual([...inlineImageIds(text)],[id]);
 });
 
 test('Gmail refuses headers that cannot be replied to safely in the same thread',()=>{
@@ -126,6 +149,28 @@ test('Gmail refuses headers that cannot be replied to safely in the same thread'
     assert.equal(replyTarget('thread123',replyHeaders.map(header=>header.name==='Reply-To'?{...header,value}:header)),null);
   }
   assert.equal(replyTarget('thread123',replyHeaders.filter(header=>header.name!=='Reply-To'))?.to,'cliente@example.org');
+});
+
+test('Gmail draft suggestions stay with one policy and OpenAI receives only purpose and attachment counts',async t=>{
+  const {suggestedDocuments,draftWithOpenAI} = await import('../src/modules/gmail/reply-draft');
+  const oldKey = process.env.OPENAI_API_KEY;
+  process.env.OPENAI_API_KEY='fixture-key';
+  t.after(()=>{if(oldKey===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=oldKey;});
+  const documents = [
+    {id:'reviewed-123',name:'Poliza privada.pdf',policyId:'policy-1',policyNumber:'secret-number',kind:'POLICY_COVER' as const,clientId:'client1',clientName:'Nombre privado'},
+  ];
+  assert.deepEqual(suggestedDocuments('policy',documents,[]),documents);
+  assert.deepEqual(suggestedDocuments('policy',[...documents,{...documents[0],id:'reviewed-456',policyId:'policy-2'}],[]),[]);
+  assert.throws(()=>suggestedDocuments('policy',documents,['forbidden-doc']),{code:'GMAIL_DOCUMENT_NOT_ALLOWED'});
+  t.mock.method(globalThis,'fetch',async(_url:unknown,init:RequestInit)=>{
+    const encoded = await new Response(init.body).text();
+    const raw = JSON.parse(encoded);
+    assert.equal(raw.store,false);
+    assert.deepEqual(JSON.parse(raw.input),{proposito:'Entrega de póliza',adjuntos:{polizas:1,recibos:0}});
+    assert.ok(!encoded.includes('Nombre privado'));
+    return Response.json({id:'response-mock',object:'response',status:'completed',output:[{type:'message',role:'assistant',content:[{type:'output_text',text:'**Hola**. Adjunto la carátula.'}]}]});
+  });
+  assert.match(await draftWithOpenAI('policy',documents,new AbortController().signal),/carátula/);
 });
 
 test('Gmail routes bind authorizations, inbox and disconnect to the signed-in broker',async t=>{
@@ -142,11 +187,18 @@ test('Gmail routes bind authorizations, inbox and disconnect to the signed-in br
   let pending='', callback='', linked='';
   let mailbox='one';
   let sending = false, sentCount = 0, failedSend = false, archived = false;
+  let queriedAttachments = false;
   const attempts = new Map<string,{result:string|null}>();
   const keyFor = ({userId,requestId}:{userId:string;requestId:string})=>userId+'/'+requestId;
   state.ajDb={
     oauthResource:{findFirst:async()=>null,findMany:async()=>[],create:async()=>({})},
     accessGrant:{findUnique:async()=>({role:'ADMIN',enabled:true,productLines:[]})},
+    document:{findMany:async({where}:{where:{policy:{ownerEmail:string;client:{OR:unknown[]}}}})=>{
+      queriedAttachments=true;
+      assert.equal(where.policy.ownerEmail,broker+'@example.org');
+      assert.ok(JSON.stringify(where.policy.client.OR).includes('respuestas@example.org'));
+      return [];
+    }},
     gmailReplyAttempt:{
       findUnique:async({where}:{where:{userId_requestId:Parameters<typeof keyFor>[0]}})=>attempts.get(keyFor(where.userId_requestId)),
       createMany:async({data:[key]}:{data:Parameters<typeof keyFor>})=>{
@@ -254,4 +306,22 @@ test('Gmail routes bind authorizations, inbox and disconnect to the signed-in br
   assert.equal((await (await uncertain()).json()).error,'GMAIL_SEND_UNKNOWN');
   assert.equal((await (await uncertain()).json()).error,'GMAIL_SEND_UNKNOWN');
   assert.equal(sentCount,2);
+  const documentRequest=(verified:boolean)=>new Request('https://example.org/api/gmail/reply',{
+    method:'POST',headers:{origin:'https://example.org','X-AJ-User':'one'},
+    body:JSON.stringify({id:base.id,requestId:'9b333d75-5f0a-4182-a07c-7a259855300b',text:'Adjunto',documentIds:['otra-poliza'],...(verified?{verifiedDocuments:true}:{})}),
+  });
+  assert.equal((await (await reply(documentRequest(false))).json()).error,'GMAIL_DOCUMENT_CONFIRM');
+  assert.equal((await (await reply(documentRequest(true))).json()).error,'GMAIL_DOCUMENT_NOT_ALLOWED');
+  assert.ok(queriedAttachments);
+  assert.equal(sentCount,2);
+  failedSend = false;
+  const form = new FormData();
+  form.set('payload',JSON.stringify({id:base.id,requestId:'4c05c333-4afd-469b-b082-ce610df7c6cc',text:'**Recibo**',rich:true,
+    files:[{id:'a4f64b24-e31a-45e1-bf39-9e37199bd284',inline:false}]}));
+  form.append('attachment',new File(['%PDF-simulado'],'recibo.pdf',{type:'application/pdf'}));
+  const withFile=await reply(new Request('https://example.org/api/gmail/reply',{
+    method:'POST',headers:{origin:'https://example.org','X-AJ-User':'one'},body:form,
+  }));
+  assert.equal(withFile.status,200);
+  assert.equal(sentCount,3);
 });

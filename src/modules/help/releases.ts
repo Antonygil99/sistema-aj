@@ -9,6 +9,14 @@ export type Release = { id: string; date: string; title: string; summary: string
 // do not derive user-facing promises from commit messages or a third-party approval state at runtime.
 export const releases: Release[] = [
   {
+    id: '2026-12-27-gmail-format', date: '2026-12-27', title: 'Respuestas con formato y archivos en Gmail',
+    summary: 'Prepara el correo y revisa su contenido y sus adjuntos desde la misma conversación.',
+    changes: [
+      { id: 'gmail-rich-replies', title: 'Formato, botones e imágenes en tus respuestas', body: 'Usa negrita, cursiva, listas, enlaces y botones. Puedes añadir imágenes dentro del mensaje y adjuntar archivos PDF e imágenes desde tu equipo.', area: 'Gmail', kind: 'improvement', href: '/gmail', minRole: 'ADMIN' },
+      { id: 'gmail-reviewed-drafts', title: 'Borradores asistidos con documentos del expediente', body: 'Prepara un seguimiento, una entrega o el envío de recibos. El CRM ofrece los documentos revisados de pólizas a tu cargo que correspondan al destinatario. Tú revisas, confirmas los archivos y envías.', area: 'Gmail', kind: 'feature', href: '/gmail', minRole: 'ADMIN' },
+    ],
+  },
+  {
     id: '2026-12-26-gmail-replies', date: '2026-12-26', title: 'Responde desde tu cuenta de Gmail',
     summary: 'Autoriza el envío y continúa una conversación desde su hilo en Sistema AJ.',
     changes: [

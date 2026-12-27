@@ -1,7 +1,7 @@
 import { Parser } from 'htmlparser2';
 import { decodeHTML } from 'entities';
 import { z } from 'zod';
-import { gmailId as messageId, replyMime, replyTarget } from './reply';
+import { gmailId as messageId, replyTarget } from './reply';
 
 export const gmailScope = 'https://www.googleapis.com/auth/gmail.readonly';
 export const inboxRequest = z.union([
@@ -162,12 +162,12 @@ export function gmailClient(token: string, signal?: AbortSignal, transport = fet
         threadId:messageId.safeParse(message.threadId).data ?? null,
       };
     },
-    async prepareReply(id:string, sender:string, text:string) {
+    async replyContext(id:string) {
       const message = await original(id,false);
       if (!message.labelIds?.includes('INBOX')) throw new GmailError('NOT_IN_INBOX',404);
       const target = replyTarget(message.threadId,message.payload?.headers);
       if (!target) throw new GmailError('GMAIL_REPLY_UNAVAILABLE',422);
-      return {threadId:target.threadId,raw:replyMime(sender,target,text)};
+      return target;
     },
     async sendReply(reply:{threadId:string;raw:string}):Promise<'sent'|'thread_unconfirmed'> {
       const response = await transport('https://gmail.googleapis.com/gmail/v1/users/me/messages/send?fields=id%2CthreadId',{

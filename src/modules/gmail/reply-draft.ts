@@ -1,0 +1,39 @@
+import 'server-only';
+
+import OpenAI from 'openai';
+import { GmailError } from './google';
+import { draftIntents, type DraftIntent, type ReplyDocument } from './reply-options';
+
+export const replyDraftAvailable = () => Boolean(process.env.OPENAI_API_KEY?.trim());
+
+export function suggestedDocuments(intent:DraftIntent, candidates:ReplyDocument[], chosen:string[]) {
+  if (chosen.length) {
+    const selected = chosen.flatMap(id=>candidates.filter(document=>document.id===id));
+    if (selected.length!==chosen.length || new Set(selected.map(doc=>doc.clientId)).size>1)
+      throw new GmailError('GMAIL_DOCUMENT_NOT_ALLOWED',422);
+    return selected;
+  }
+  if(intent==='followup' || new Set(candidates.map(doc=>doc.policyId)).size!==1)return [];
+  const kind = intent==='policy'?'POLICY_COVER':'PAYMENT_RECEIPT';
+  return candidates.filter(document=>document.kind===kind).slice(0,1);
+}
+
+export async function draftWithOpenAI(intent:DraftIntent, selected:ReplyDocument[], signal:AbortSignal) {
+  if (!replyDraftAvailable()) throw new GmailError('GMAIL_AI_UNAVAILABLE',503);
+  const provider = new OpenAI({apiKey:process.env.OPENAI_API_KEY,maxRetries:0,timeout:20000});
+  // The model receives the chosen purpose and types/counts only. Gmail and case data stay in AJ.
+  const counts = {
+    polizas:selected.filter(item=>item.kind==='POLICY_COVER').length,
+    recibos:selected.filter(item=>item.kind==='PAYMENT_RECEIPT').length,
+  };
+  try {
+    const response = await provider.responses.create({
+      model:'gpt-6-luna',store:false,max_output_tokens:750,reasoning:{effort:'low'},
+      instructions:'Redacta un borrador breve y cordial en español de México para un corredor de seguros. Da solo el cuerpo. Puedes usar negritas con **texto**, cursiva y listas con "- ". Evita enlaces, imágenes, datos inventados, nombres, cantidades, fechas y confirmaciones de cobertura o pago. Menciona adjuntos solamente si el contador permite hacerlo. Si falta un documento, evita prometer que fue incluido.',
+      input:JSON.stringify({proposito:draftIntents[intent],adjuntos:counts}),
+    },{signal});
+    const text = response.output_text?.trim();
+    if (response.status !== 'completed' || !text || text.length>10000 || /https?:\/\/|\]\(/i.test(text)) throw new Error('invalid draft');
+    return text;
+  } catch { throw new GmailError('GMAIL_AI_UNAVAILABLE',503); }
+}

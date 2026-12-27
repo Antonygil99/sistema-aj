@@ -1,18 +1,17 @@
 import { getDb } from '@/lib/db';
 import { GmailError } from '@/modules/gmail/google';
-import { replyRequest } from '@/modules/gmail/reply';
+import { replyMime } from '@/modules/gmail/reply';
+import { loadReviewedReplyFiles, parseReply } from '@/modules/gmail/reply-files';
 import { failure, grant, noStore, owner } from '@/modules/gmail/server';
 
 const definitiveFailures = ['GMAIL_SEND_PERMISSION','GMAIL_SEND_REJECTED','GMAIL_LIMIT'];
 
 export async function POST(request: Request) {
-  if (Number(request.headers.get('content-length')) > 65536) return failure(new GmailError('GMAIL_REPLY_INPUT',413));
   const user = await owner(request);
   if (user.denied) return user.denied;
   try {
-    const input = replyRequest.safeParse(await request.json().catch(()=>null));
-    if (!input.success) throw new GmailError('GMAIL_REPLY_INPUT',400);
-    const {id,text,requestId} = input.data;
+    const {id,text,requestId,rich,files,documentIds,verifiedDocuments} = await parseReply(request);
+    if (documentIds.length && !verifiedDocuments) throw new GmailError('GMAIL_DOCUMENT_CONFIRM',422);
     const db = getDb();
     const link = await db.gmailConnection.findUnique({where:{userId:user.id},select:{accountId:true}});
     if (!link?.accountId) throw new GmailError('GMAIL_DISCONNECTED');
@@ -28,7 +27,9 @@ export async function POST(request: Request) {
     }
 
     // Resolve the original in the same mailbox. The browser supplies neither recipient nor sender.
-    const reply = await gmail.prepareReply(id,user.email,text);
+    const target = await gmail.replyContext(id);
+    const attachments = await loadReviewedReplyFiles(user,target.to,documentIds,files);
+    const reply = {threadId:target.threadId,raw:replyMime(user.email,target,{text,rich,files:attachments})};
     const currentLink = await db.gmailConnection.findUnique({where:{userId:user.id},select:{accountId:true}});
     if (currentLink?.accountId !== link.accountId) throw new GmailError('GMAIL_DISCONNECTED');
     const reservation = await db.gmailReplyAttempt.createMany({data:[key],skipDuplicates:true});

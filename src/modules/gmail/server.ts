@@ -20,11 +20,11 @@ export const nonce = (value: string) => createHash('sha256').update(value).diges
 export async function owner(request: Request) {
   const auth = await authenticate(request,'ADMIN');
   if (auth.denied) return { denied: auth.denied };
-  const { id, email } = auth.actor;
+  const { id, email, role, name, productLines } = auth.actor;
   // The tab guard detects account changes. Only the authenticated session supplies the owner.
   if (!id || !email || (request.method !== 'GET' && request.headers.get('X-AJ-User') !== id))
     return { denied: failure(new GmailError('SESSION_REQUIRED',403)) };
-  return { id, email };
+  return { id, email, role, name, productLines };
 }
 
 export async function grant(request: Pick<Request, 'headers' | 'signal'>, userId: string, accountId?: string) {

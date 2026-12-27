@@ -1,10 +1,13 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
-import { FiArrowLeft, FiChevronLeft, FiChevronRight, FiExternalLink, FiInbox, FiLock, FiRefreshCw, FiSearch, FiSend, FiX } from 'react-icons/fi';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { FiArrowLeft, FiChevronLeft, FiChevronRight, FiExternalLink, FiInbox, FiLock, FiRefreshCw, FiSearch, FiSend, FiX, FiFile, FiImage, FiPaperclip, FiCpu } from 'react-icons/fi';
 import type { InboxPage, Letter } from '@/modules/gmail/google';
 import { useConfirm } from './ui/confirm';
 import { Modal } from './ui/modal';
 import { GmailBrandIcon } from './brand-icons';
+import { RichEmailEditor } from './rich-email-editor';
+import { inlineImageIds,inlineImageToken,removeInlineImage,safeEmailLink } from '@/modules/email/rich-text';
+import { draftIntents,localAttachmentBytes,maxReplyFiles,replyFileTypes,type DraftIntent,type ReplyDocument } from '@/modules/gmail/reply-options';
 
 type Props = { userId:string; email:string; connected:boolean; canSend:boolean; result?:string };
 const errors: Record<string,string> = {
@@ -19,6 +22,14 @@ const errors: Record<string,string> = {
   GMAIL_REPLY_INPUT:'Escribe una respuesta de hasta 10,000 caracteres.',
   GMAIL_REPLY_UNAVAILABLE:'Este mensaje no admite una respuesta directa en AJ. Puedes abrirlo en Gmail.',
   GMAIL_SEND_UNKNOWN:'No pudimos confirmar el envío. Revisa Enviados en Gmail antes de volver a responder.',
+  GMAIL_FILE_COUNT:'Puedes incluir hasta diez archivos en la respuesta.',
+  GMAIL_FILES_INVALID:'Selecciona archivos PDF, JPG, PNG o WebP válidos.',
+  GMAIL_FILES_TOO_LARGE:'Se permiten 3 MB de archivos locales y 15 MB en total al incluir documentos del expediente.',
+  GMAIL_DOCUMENT_CONFIRM:'Confirma que los archivos corresponden al destinatario.',
+  GMAIL_DOCUMENT_NOT_ALLOWED:'Los documentos deben estar revisados, asignados a tu cuenta y vinculados al destinatario.',
+  GMAIL_DOCUMENT_UNAVAILABLE:'No pudimos abrir uno de los documentos. Revisa el archivo en el expediente.',
+  GMAIL_LINK_INVALID:'Usa una dirección HTTPS válida para el botón del borrador.',
+  GMAIL_AI_UNAVAILABLE:'No pudimos preparar el borrador con OpenAI. Puedes seguir escribiendo y adjuntando archivos.',
   GMAIL_QUERY:'No pudimos consultar esa página. Vuelve a buscar desde el inicio.',
   GMAIL_LIMIT:'Google ha limitado las consultas. Inténtalo de nuevo en unos minutos.',
   NOT_IN_INBOX:'Este mensaje ya no está en Recibidos. Actualiza la bandeja.',
@@ -49,6 +60,9 @@ function useMail<T>(userId:string, body:string) {
   return {data,error};
 }
 
+type LocalFile = {id:string;file:File;inline:boolean;preview?:string};
+type ReplyContext = {documents:ReplyDocument[];canDraft:boolean};
+
 function ReplyActions({letter,email,userId,canSend,enableSend,busy}:{
   letter:Letter; email:string; userId:string; canSend:boolean; enableSend:()=>void; busy:boolean;
 }) {
@@ -56,30 +70,129 @@ function ReplyActions({letter,email,userId,canSend,enableSend,busy}:{
   const [draft,setDraft] = useState('');
   const [inFlight,setInFlight] = useState(false);
   const [error,setError] = useState('');
+  const [files,setFiles] = useState<LocalFile[]>([]);
+  const [documentIds,setDocumentIds] = useState<string[]>([]);
+  const [verified,setVerified] = useState(false);
+  const [panel,setPanel] = useState<'documents'|'draft'|null>(null);
+  const [context,setContext] = useState<ReplyContext>();
+  const [panelLoading,setPanelLoading] = useState(false);
+  const [panelError,setPanelError] = useState('');
+  const [intent,setIntent] = useState<DraftIntent>('followup');
+  const [draftUrl,setDraftUrl] = useState('');
   const [sent,setSent] = useState<'sent'|'thread_unconfirmed'>();
   const running = useRef(false);
+  const attachmentInput = useRef<HTMLInputElement>(null);
+  const imageInput = useRef<HTMLInputElement>(null);
+  const previews = useRef(new Set<string>());
+  useEffect(()=>{
+    const urls = previews.current;
+    return ()=>{for(const url of urls)URL.revokeObjectURL(url);urls.clear();};
+  },[]);
+  const images = useMemo(()=>Object.fromEntries(files.flatMap(file=>file.preview?[[file.id,file.preview]]:[])),[files]);
   const requestId = useRef<string | null>(null);
   const original = 'https://mail.google.com/mail/?authuser='+encodeURIComponent(email)+'#all/'+(letter.threadId ?? letter.id);
   const sentMailbox = 'https://mail.google.com/mail/?authuser='+encodeURIComponent(email)+'#sent';
   const uncertain = error === 'GMAIL_SEND_UNKNOWN';
+  const selectedDocuments = context?.documents.filter(document=>documentIds.includes(document.id)) ?? [];
+  const locked = inFlight || uncertain || Boolean(sent);
+  const tooLong = draft.length > 10000;
+  function changed() {
+    requestId.current = null;
+    setError('');
+  }
+  function selectFiles(event:ChangeEvent<HTMLInputElement>,inline:boolean) {
+    const chosen = Array.from(event.target.files??[]);
+    event.target.value='';
+    if (!chosen.length) return;
+    if (files.length+documentIds.length+chosen.length>maxReplyFiles) {
+      setError('GMAIL_FILE_COUNT');return;
+    }
+    if (chosen.some(file=>!replyFileTypes.some(type=>type===file.type) || (inline&&!file.type.startsWith('image/')))) {
+      setError('GMAIL_FILES_INVALID');return;
+    }
+    if (files.reduce((total,file)=>total+file.file.size,0)+chosen.reduce((total,file)=>total+file.size,0)>localAttachmentBytes) {
+      setError('GMAIL_FILES_TOO_LARGE');return;
+    }
+    const added = chosen.map(file=>{
+      const preview = inline?URL.createObjectURL(file):undefined;
+      if(preview)previews.current.add(preview);
+      return {id:crypto.randomUUID(),file,inline,preview};
+    });
+    setFiles(current=>[...current,...added]);
+    if(inline)setDraft(current=>[current.trimEnd(),...added.map(file=>inlineImageToken(file.id,file.file.name||'Imagen'))].filter(Boolean).join('\n\n'));
+    changed();
+  }
+  function removeFile(file:LocalFile) {
+    setFiles(current=>current.filter(item=>item.id!==file.id));
+    if (file.preview) {URL.revokeObjectURL(file.preview);previews.current.delete(file.preview);}
+    if (file.inline) setDraft(current=>removeInlineImage(current,file.id));
+    changed();
+  }
+  function chooseDocument(document:ReplyDocument) {
+    if (documentIds.includes(document.id)) setDocumentIds(ids=>ids.filter(id=>id!==document.id));
+    else {
+      if (files.length+documentIds.length>=maxReplyFiles) {setError('GMAIL_FILE_COUNT');return;}
+      setDocumentIds(ids=>[...ids,document.id]);
+    }
+    setVerified(false);
+    changed();
+  }
+  async function loadPanel(next:'documents'|'draft') {
+    setPanel(panel===next?null:next);
+    if(context || panelLoading)return;
+    setPanelLoading(true);setPanelError('');
+    try{
+      const response = await fetch('/api/gmail/reply/context',{method:'POST',headers:{'Content-Type':'application/json','X-AJ-User':userId},cache:'no-store',body:JSON.stringify({id:letter.id})});
+      const data = await response.json();
+      if(!response.ok){setPanelError(data.error);return;}
+      setContext(data);
+    } catch {setPanelError('GMAIL_UNAVAILABLE');}
+    finally {setPanelLoading(false);}
+  }
+  async function prepareDraft() {
+    if (panelLoading) return;
+    const buttonLink = draftUrl.trim() ? safeEmailLink(draftUrl.trim()) : null;
+    if (draftUrl.trim() && !buttonLink) {setPanelError('GMAIL_LINK_INVALID');return;}
+    setPanelLoading(true);setPanelError('');
+    try {
+      const response = await fetch('/api/gmail/reply/context',{method:'POST',headers:{'Content-Type':'application/json','X-AJ-User':userId},cache:'no-store',body:JSON.stringify({id:letter.id,draft:intent,selected:documentIds})});
+      const data = await response.json();
+      if(!response.ok){setPanelError(data.error);return;}
+      if(files.length+data.documentIds.length>maxReplyFiles){setPanelError('GMAIL_FILE_COUNT');return;}
+      setDraft(current=>[current.trimEnd(),data.text,buttonLink?'[!Ver información]('+buttonLink+')':''].filter(Boolean).join('\n\n'));
+      setDocumentIds(data.documentIds);
+      if (Array.isArray(data.documents))setContext({documents:data.documents,canDraft:true});
+      setVerified(false);
+      changed();
+      setPanel(null);
+    } catch {setPanelError('GMAIL_AI_UNAVAILABLE');}
+    finally {setPanelLoading(false);}
+  }
   async function send() {
-    if (!draft.trim() || running.current || uncertain) return;
+    if (!draft.trim() || tooLong || running.current || uncertain || (documentIds.length&&!verified)) return;
     const id = requestId.current ?? crypto.randomUUID();
     requestId.current = id;
     running.current = true;
     setInFlight(true);
     setError('');
     try {
+      const usedImages = inlineImageIds(draft);
+      const included = files.filter(file=>!file.inline||usedImages.has(file.id));
+      const form = new FormData();
+      form.set('payload',JSON.stringify({id:letter.id,text:draft,rich:true,requestId:id,documentIds,
+        ...(verified?{verifiedDocuments:true}:{}),files:included.map(file=>({id:file.id,inline:file.inline}))}));
+      included.forEach(file=>form.append('attachment',file.file));
       const response = await fetch('/api/gmail/reply',{
-        method:'POST',cache:'no-store',
-        headers:{'Content-Type':'application/json','X-AJ-User':userId},
-        body:JSON.stringify({id:letter.id,text:draft,requestId:id}),
+        method:'POST',cache:'no-store',headers:{'X-AJ-User':userId},body:form,
       });
       const data = await response.json().catch(()=>null);
       if (response.ok && (data?.result === 'sent' || data?.result === 'thread_unconfirmed')) {
         setSent(data.result);
         setOpen(false);
         setDraft('');
+        for(const url of previews.current)URL.revokeObjectURL(url);
+        previews.current.clear();
+        setFiles([]);setDocumentIds([]);setVerified(false);
         requestId.current = null;
       } else {
         const code = data?.error;
@@ -98,10 +211,10 @@ function ReplyActions({letter,email,userId,canSend,enableSend,busy}:{
     </div>
     {!letter.replyTo && <p>Para responder a este mensaje, ábrelo en Gmail.</p>}
     {sent && <p className="gm-reply-status" role="status">{sent === 'sent' ? 'Respuesta enviada en este hilo.' : 'Gmail aceptó el envío. Revisa en Enviados cómo quedó agrupada la respuesta.'} <a href={sentMailbox} target="_blank" rel="noreferrer">Ver Enviados</a></p>}
-    <Modal open={open} busy={inFlight} onClose={()=>setOpen(false)} title="Responder con Gmail" description={letter.subject} className="gm-compose"
+    <Modal open={open} busy={inFlight} onClose={()=>setOpen(false)} title="Responder con Gmail" description={letter.subject} className="gm-compose" size="lg"
       footer={<>
         <button type="button" className="text-button" onClick={()=>setOpen(false)} disabled={inFlight}>Cerrar</button>
-        <button type="submit" form="gmail-reply-form" className="button" disabled={inFlight || uncertain || !draft.trim()}>
+        <button type="submit" form="gmail-reply-form" className="button" disabled={locked || panelLoading || !draft.trim() || tooLong || (documentIds.length>0&&!verified)}>
           <FiSend aria-hidden="true"/>{inFlight?'Enviando…':'Enviar respuesta'}
         </button>
       </>}>
@@ -110,10 +223,51 @@ function ReplyActions({letter,email,userId,canSend,enableSend,busy}:{
         <div><dt>Para</dt><dd>{letter.replyTo}</dd></div>
       </dl>
       <form id="gmail-reply-form" onSubmit={event=>{event.preventDefault();void send();}}>
-        <label className="form-field">Tu respuesta
-          <textarea data-autofocus maxLength={10000} rows={7} value={draft} readOnly={inFlight || uncertain}
-            onChange={event=>{setDraft(event.target.value);requestId.current=null;setError('');}} placeholder="Escribe tu respuesta…"/>
-        </label>
+        <RichEmailEditor label="Tu respuesta" value={draft} buttons images={images} autoFocus disabled={locked||panelLoading}
+          onChange={value=>{setDraft(value);changed();}}/>
+        {tooLong&&<p className="gm-reply-error" role="alert">La respuesta supera los 10,000 caracteres.</p>}
+        <div className="gm-compose-tools">
+          <input hidden type="file" multiple ref={attachmentInput} accept={replyFileTypes.join(',')} onChange={event=>selectFiles(event,false)}/>
+          <input hidden type="file" multiple ref={imageInput} accept="image/jpeg,image/png,image/webp" onChange={event=>selectFiles(event,true)}/>
+          <button type="button" className="text-button" disabled={locked||panelLoading} onClick={()=>attachmentInput.current?.click()}><FiPaperclip aria-hidden="true"/>Adjuntar</button>
+          <button type="button" className="text-button" disabled={locked||panelLoading} onClick={()=>imageInput.current?.click()}><FiImage aria-hidden="true"/>Insertar imagen</button>
+          <button type="button" className="text-button" aria-expanded={panel==='documents'} disabled={locked||panelLoading} onClick={()=>void loadPanel('documents')}><FiFile aria-hidden="true"/>Del expediente</button>
+          <button type="button" className="text-button" aria-expanded={panel==='draft'} disabled={locked||panelLoading} onClick={()=>void loadPanel('draft')}><FiCpu aria-hidden="true"/>Preparar borrador</button>
+        </div>
+        {panel&&<div className="gm-compose-panel">
+          {panelLoading&&<p role="status">{panel==='draft'&&context?'Preparando borrador…':'Consultando el expediente…'}</p>}
+          {panelError&&<p role="alert" className="gm-reply-error">{problem(panelError)}</p>}
+          {context&&panel==='documents'&&<>
+            <h3>Documentos aprobados para este destinatario</h3>
+            {context.documents.length ? <ul className="gm-doc-options">{context.documents.map(document=>
+              <li key={document.id}><label><input type="checkbox" checked={documentIds.includes(document.id)}
+                disabled={locked||panelLoading||Boolean(selectedDocuments.length&&selectedDocuments[0]?.clientId!==document.clientId)}
+                onChange={()=>chooseDocument(document)}/>
+                <span><strong>{document.name}</strong><small>{document.clientName} · Póliza {document.policyNumber}</small></span>
+              </label></li>)}</ul> : <p>Los archivos revisados aparecerán aquí si el correo del destinatario está registrado en el expediente y la póliza está a tu cargo.</p>}
+          </>}
+          {context&&panel==='draft'&&<>
+            <h3>Borrador con OpenAI</h3>
+            {context.canDraft ? <>
+              <div className="gm-intents" role="group" aria-label="Tipo de respuesta">
+                {Object.entries(draftIntents).map(([value,label])=><button key={value} type="button" aria-pressed={intent===value}
+                  disabled={locked||panelLoading} onClick={()=>setIntent(value as DraftIntent)}>{label}</button>)}
+              </div>
+              <label className="form-field gm-draft-url">Enlace para un botón (opcional)
+                <input type="text" inputMode="url" placeholder="https://" maxLength={2048} disabled={locked||panelLoading}
+                  value={draftUrl} onChange={event=>setDraftUrl(event.target.value)}/>
+              </label>
+              <p>El asistente puede sugerir archivos revisados. Revisa el texto y los adjuntos antes de enviar.</p>
+              <button type="button" className="button button-soft" disabled={locked||panelLoading} onClick={()=>void prepareDraft()}>Añadir borrador</button>
+            </> : <p>OpenAI debe estar configurado en AJ para preparar borradores.</p>}
+          </>}
+        </div>}
+        {!!(files.length||selectedDocuments.length)&&<ul className="gm-attachments" aria-label="Archivos de la respuesta">
+          {files.map(file=><li key={file.id}><span>{file.inline?'Imagen · ':'Archivo · '}{file.file.name}</span><button type="button" disabled={locked} aria-label={'Quitar '+file.file.name} onClick={()=>removeFile(file)}><FiX aria-hidden="true"/></button></li>)}
+          {selectedDocuments.map(document=><li key={document.id}><span>Expediente · {document.name}</span><button type="button" disabled={locked} aria-label={'Quitar '+document.name} onClick={()=>chooseDocument(document)}><FiX aria-hidden="true"/></button></li>)}
+        </ul>}
+        {!!selectedDocuments.length&&<label className="gm-verify-documents"><input type="checkbox" checked={verified} disabled={locked||panelLoading}
+          onChange={event=>{setVerified(event.target.checked);changed();}}/>Confirmo que los documentos corresponden al destinatario.</label>}
       </form>
       {error && <p className="gm-reply-error" role="alert">{problem(error)} {uncertain && <a href={sentMailbox} target="_blank" rel="noreferrer">Ver Enviados</a>}</p>}
       {error === 'GMAIL_SEND_PERMISSION' && <button type="button" className="text-button" disabled={busy} onClick={enableSend}>Volver a autorizar Gmail</button>}
