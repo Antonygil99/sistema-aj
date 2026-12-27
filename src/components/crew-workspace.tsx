@@ -1,0 +1,179 @@
+'use client';
+import { useState, useRef } from 'react';
+import { FiArrowUp,FiArrowRight,FiArrowUpRight,FiChevronRight,FiPlus,FiSettings,FiClock,FiFileText,FiLock,FiRefreshCcw,FiPaperclip,FiCheck,FiSearch,FiMessageSquare } from 'react-icons/fi';
+import { agents,type AgentId } from '@/agents/catalog';
+import { pilot,names,costLabel,limitMicro,reserveMicro,planQuery,queueNames,type CrewState,type CaseDetails,type QueuePage,type QueueKind } from '@/agents/crew';
+import { CrewAvatar } from './crew-avatar';
+import { CrewGallery,CrewConfig } from './crew-config';
+import { DeliveryReview, type Call } from './crew-case';
+import { GmailBrandIcon } from './brand-icons';
+import { RichEmailEditor } from './rich-email-editor';
+import { useToast } from './ui/toast';
+
+const problems:Record<string,string>={
+  CREW_LIMIT:'El saldo de la prueba ya no cubre otro borrador. Puedes seguir consultando tus entregas.',
+  CREW_FORBIDDEN:'Revisa los permisos en Ajustes del agente.',
+  CREW_INVALID:'Revisa los campos e intenta de nuevo.',
+  CREW_CASE:'Esta póliza ya no está disponible a tu nombre.',
+  CREW_RECIPIENT:'Comprueba el correo en el expediente y abre de nuevo la póliza.',
+  CREW_DOCUMENTS:'Los archivos elegidos cambiaron. Abre de nuevo la póliza.',
+  GMAIL_AI_UNAVAILABLE:'OpenAI no pudo preparar el borrador. El administrador puede revisar la conexión y el saldo.',
+  GMAIL_RECONNECT:'Vuelve a vincular Gmail desde Integraciones.',
+  GMAIL_SEND_PERMISSION:'Autoriza el envío desde Gmail.',
+  SESSION_REQUIRED:'Tu sesión cambió. Vuelve a abrir el módulo.',
+};
+const lineup=Object.keys(names) as AgentId[];
+type Turn={question:string;page?:QueuePage;demo?:string;message?:string};
+export function CrewWorkspace({initial,userId,email,admin}:{initial:CrewState;userId:string;email:string;admin:boolean}){
+  const [state,setState]=useState(initial);
+  const [config,open]=useState<AgentId|'gallery'>();
+  const [question,setQuestion]=useState('');
+  const [turns,setTurns]=useState<Turn[]>([]);
+  const [info,setInfo]=useState<CaseDetails>();
+  const [busy,setBusy]=useState(''),[error,setError]=useState('');
+  const input=useRef<HTMLTextAreaElement>(null), end=useRef<HTMLDivElement>(null);
+  const toast=useToast();
+  const active=state.profiles[pilot];
+  const full=state.budget+reserveMicro>limitMicro;
+  const show=(value:Turn)=>{setTurns(old=>[...old.slice(-11),value]);requestAnimationFrame(()=>end.current?.scrollIntoView({block:'nearest'}));};
+  const reset=()=>{setInfo(undefined);setTurns([]);setQuestion('');setError('');};
+  const updateBudget=(value:number)=>setState(prev=>({...prev,budget:value}));
+  async function request<T,>(url:string,body:object):Promise<T>{
+    const response=await fetch(url,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','X-AJ-User':userId},body:JSON.stringify(body)});
+    const data=await response.json().catch(()=>null);
+    if(!response.ok||!data){
+      if(data?.error==='CREW_LIMIT')updateBudget(limitMicro);
+      throw new Error(problems[data?.error]??'No se pudo completar la operación. Vuelve a intentarlo.');
+    }
+    return data;
+  }
+  const call:Call=body=>request('/api/crew/delivery',body);
+  async function configure(body:object){
+    const next=await request<CrewState>('/api/crew',body);
+    if(JSON.stringify(next.profiles[pilot])!==JSON.stringify(active))reset();
+    setState(next);toast({kind:'success',title:'Cambios guardados'});
+  }
+  async function connect(){
+    setBusy('Conectando con Google…');setError('');
+    try{const result=await request<{url:string}>('/api/gmail?send=1',{});if(new URL(result.url).origin==='https://accounts.google.com')location.assign(result.url);}
+    catch{setError('Abre Gmail en el CRM para renovar la conexión.');}
+    finally{setBusy('');}
+  }
+  async function ask(text:string,kind?:QueueKind|'demo',previous?:QueuePage){
+    if(busy||!text.trim())return;
+    setInfo(undefined);setError('');setBusy(kind==='demo'?'Preparando un ejemplo con OpenAI…':'Consultando tus pólizas…');
+    try{
+      if(kind==='demo'){
+        const result=await call<{text:string;budget:number}>({action:'demo'});
+        updateBudget(result.budget);show({question:text,demo:result.text});
+      }else{
+        const plan=previous??(kind?{kind,query:''}:planQuery(text));
+        const page=await call<QueuePage>({action:'queue',kind:plan.kind,query:plan.query.slice(0,100),offset:previous?previous.offset+5:0});
+        show({question:text,page});
+        if(!kind&&!previous && (page.rows.length===1 || /\bprimer[ao]?\b/i.test(text)) && page.rows[0]) {
+          const found=await call<CaseDetails>({action:'case',caseId:page.rows[0].id});
+          setInfo(found);
+          requestAnimationFrame(()=>end.current?.scrollIntoView({block:'nearest'}));
+        }
+      }
+      setQuestion('');
+    }catch(e){setError((e as Error).message);}
+    finally{setBusy('');}
+  }
+  async function detail(caseId:string){
+    if(busy)return;
+    setBusy('Revisando el expediente…');setError('');setInfo(undefined);
+    try{
+      const found=await call<CaseDetails>({action:'case',caseId});
+      setInfo(found);
+      requestAnimationFrame(()=>end.current?.scrollIntoView({block:'nearest'}));
+    }catch(e){setError((e as Error).message);}
+    finally{setBusy('');}
+  }
+  const gallery=config==='gallery';
+  const hasTurns=turns.length>0;
+  const connectLabel=state.gmail==='connected'?'Gmail conectado':state.gmail==='authorize'?'Autorizar envío':'Conectar Gmail';
+  return <div className="crew">
+    <aside className="crew-rail">
+      <div className="crew-between"><h2>Mi equipo</h2><button type="button" aria-label="Agregar agente" title="Agregar agente" onClick={()=>open('gallery')}><FiPlus/></button></div>
+      <div className="crew-roster">
+        {lineup.filter(id=>state.profiles[id].added).map(id=>{
+          const profile=state.profiles[id];
+          return <div key={id} data-active={id===pilot}>
+            <button type="button" disabled={id!==pilot} onClick={()=>input.current?.focus()} title={agents.find(a=>a.id===id)?.name}>
+              <CrewAvatar profile={profile}/><span>{profile.name}</span><small>{id===pilot?'Entregas':<><FiLock/> En pausa</>}</small>
+            </button>
+            <button type="button" aria-label={'Configurar '+profile.name} onClick={()=>open(id)}><FiSettings/></button>
+          </div>;
+        })}
+        <button className="crew-add" type="button" onClick={()=>open('gallery')}><FiPlus/> Explorar agentes</button>
+      </div>
+      <div className="crew-side-bottom">
+        {admin&&<a href="/asistentes?modo=interno">Herramientas de administración <FiArrowUpRight/></a>}
+        {state.gmail==='connected'?<a href="/gmail"><GmailBrandIcon/>{connectLabel}<FiCheck/></a>:
+          <button disabled={!!busy} onClick={()=>void connect()}><GmailBrandIcon/>{connectLabel}<FiArrowUpRight/></button>}
+        <div className="crew-spend"><div className="crew-between"><b>Prueba compartida</b><span>US$1</span></div>
+          <progress value={state.budget} max={limitMicro} aria-label="Consumo del piloto"/><small>{costLabel(state.budget)} <span>usados o reservados</span></small>
+        </div>
+      </div>
+    </aside>
+    <section className="crew-desk">
+      <header className="crew-between">
+        <div><span className="crew-flag">Modo de prueba</span><span className="crew-micro"><FiLock/> Envío manual</span></div>
+        <div>{hasTurns&&<button type="button" onClick={reset} disabled={!!busy} title="Nueva conversación"><FiRefreshCcw/> Nueva conversación</button>}
+          <button type="button" onClick={()=>open(pilot)} aria-label="Ajustes del agente"><FiSettings/></button></div>
+      </header>
+      <div className={'crew-stage'+(hasTurns?' is-chat':'')}>
+        {!active.added?<div><h1>Arma tu equipo</h1><p>Agrega a tu agente de entregas para comenzar.</p><button className="button" onClick={()=>open(pilot)}><FiPlus/> Agregar a {active.name}</button></div>:<>
+        {!hasTurns&&<div className="crew-hero">
+          <div><h1>¿Qué entregamos hoy?</h1><p>Busca una póliza o revisa a quién le toca seguimiento.</p></div>
+          <div className="crew-friends" aria-hidden="true">{lineup.slice(0,5).map(id=><CrewAvatar key={id} profile={state.profiles[id]} size={74}/>)}</div>
+        </div>}
+        {hasTurns&&<div className="crew-log" aria-label="Conversación" aria-live="polite">
+          {turns.map(({question:q,page,demo},index)=><section key={index+'-'+q}>
+            <div className="crew-question">{q}</div>
+            <div className="crew-speaker"><CrewAvatar profile={active} size={30}/><b>{active.name}</b>{page&&<small>{queueNames[page.kind]}{page.query&&' · '+page.query}</small>}</div>
+            {page&&<>{!page.rows.length?<p>{page.query?'No encontré coincidencias en tus pólizas activas. Prueba con el número o un apellido.':'No tienes casos en esta lista.'}</p>:
+              <div className="crew-rows">{page.rows.map(row=><div key={row.id}>
+                <button type="button" onClick={()=>void detail(row.id)} disabled={!!busy}><span><b>{row.client}</b><small>{row.insurer} · {row.number}</small></span>
+                  <small data-late={row.next?.overdue}>{row.next?row.next.days+' días · '+row.next.date:row.delivered?'Entregada':'Por entregar'}</small><FiChevronRight/></button>
+                <a href={'/crm/entregas?open='+encodeURIComponent(row.id)} aria-label={'Abrir entrega '+row.number}><FiArrowUpRight/></a>
+              </div>)}</div>}
+              {page.more&&<button type="button" className="crew-link" disabled={!!busy} onClick={()=>void ask('Ver más',page.kind,page)}>Ver más <FiArrowRight/></button>}
+            </>}
+            {demo&&<div className="crew-sample">
+              <div className="crew-between"><b>Entrega de prueba · DEMO-001</b><span className="crew-flag">Sin envío</span></div>
+              <p>Ana Ejemplo · ana@example.invalid</p>
+              <RichEmailEditor label="Borrador de ejemplo" value={demo} buttons onChange={v=>setTurns(list=>list.map((item,i)=>i===index?{...item,demo:v}:item))}/>
+              <small><FiPaperclip/> Carátula simulada · PDF</small>
+              <p>Al registrar la entrega real en el CRM se programan los seguimientos a 7, 30 y 90 días.</p>
+            </div>}
+          </section>)}
+          {info&&<DeliveryReview key={info.id} call={call} info={info} state={state} close={()=>setInfo(undefined)} userId={userId} email={email} updateBudget={updateBudget}/>}
+          <div ref={end}/>
+        </div>}
+        <form className="crew-prompt" onSubmit={e=>{e.preventDefault();void ask(question);}}>
+          <textarea ref={input} aria-label="Consultar entregas" rows={hasTurns?2:3} maxLength={350} disabled={!!busy||!active.policies} value={question}
+            placeholder={active.policies?'Ej. ¿Qué pólizas me faltan por entregar?':'Activa Mis pólizas en los ajustes del agente.'}
+            onChange={e=>setQuestion(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void ask(question);}}}/>
+          <div className="crew-between">
+            <button type="button" onClick={()=>open(pilot)}><CrewAvatar profile={active} size={26}/><b>{active.name}</b> · Entregas</button>
+            <button type="submit" className="button" disabled={!question.trim()||!!busy||!active.policies}>Consultar <FiArrowUp/></button>
+          </div>
+        </form>
+        <div className="crew-quick">
+          <button type="button" disabled={!!busy||!active.policies} onClick={()=>void ask('Ver entregas pendientes','pending')}><FiFileText/> Por entregar</button>
+          <button type="button" disabled={!!busy||!active.policies||!active.followups} onClick={()=>void ask('Revisar seguimientos','followup')}><FiClock/> Seguimientos</button>
+          <button type="button" disabled={!!busy||!active.policies} onClick={()=>{setQuestion('Buscar ');input.current?.focus();}}><FiSearch/> Buscar póliza</button>
+          <button type="button" disabled={!!busy||!state.ready||full} onClick={()=>void ask('Probar con un caso ficticio','demo')}><FiMessageSquare/> Probar con ejemplo</button>
+        </div>
+        {(!state.ready||full)&&<p role="alert">{full?problems.CREW_LIMIT:'OpenAI no está disponible. Puedes consultar tus entregas.'}</p>}
+        {busy&&<p role="status">{busy}</p>}
+        </>}
+        {error&&<p role="alert">{error}</p>}
+      </div>
+    </section>
+    {gallery&&<CrewGallery state={state} close={()=>open(undefined)} edit={open}/>}
+    {config&&config!=='gallery'&&<CrewConfig id={config} state={state} configure={configure} close={()=>open(undefined)}/>}
+  </div>;
+}

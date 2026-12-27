@@ -20,6 +20,7 @@ export async function POST(request: Request) {
   const auth = await authenticate(request, 'SUPERADMIN'); if (auth.denied) return auth.denied;
   let input: z.infer<typeof chatInput>;
   try { input = chatInput.parse(await request.json()); } catch (error) { return apiError(error); }
+  if (input.agent==='entrega-poliza')return NextResponse.json({error:'CREW_REQUIRED'},{status:403});
   if (!aiConfigured()) return NextResponse.json({ error: 'AI_NOT_CONFIGURED' }, { status: 503 });
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({

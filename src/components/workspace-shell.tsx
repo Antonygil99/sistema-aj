@@ -56,7 +56,7 @@ function WorkspaceFrame({ children, user }: { children: ReactNode; user: Account
     <a href="#workspace-content" className="workspace-skip">Ir al contenido</a>
     <aside className="workspace-sidebar">
       <div className="sidebar-brand-row"><Link href="/" className="workspace-brand" aria-label="Sistema AJ, inicio"><span className="workspace-mark">aj</span><span className="sidebar-label brand-wordmark">Sistema AJ<small>Tu espacio de trabajo</small></span></Link><button className="sidebar-toggle" aria-label={compact ? 'Ampliar menú' : 'Contraer menú'} aria-expanded={!compact} onClick={() => setCompact(value => !value)}>{compact ? <SidebarRight/> : <SidebarLeft/>}</button></div>
-      <WorkspaceNavigation key={pathname} role={user.role}/>
+      <WorkspaceNavigation pilot={user.pilot} key={pathname} role={user.role}/>
       {!dossier && <div className="sidebar-account"><AccountMenu user={user} roleLabel={roles[user.role]}/></div>}
     </aside>
     {/* Outside the main panel so it can sit in the topbar on desktop and beside the brand on phones (CSS places it). */}

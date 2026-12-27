@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { ArrowDown2, ArrowRight, ArrowUp2, Calendar, Add, Danger, MagicStar, Minus } from '@/components/icons';
 import { modules } from '@/modules/catalog';
-import { agents } from '@/agents/catalog';
+import { CrewAvatar } from './crew-avatar';
 import type { DashboardMetrics } from '@/modules/metrics/server';
 import { compactMoney, ratio, type Delta } from '@/modules/metrics/period';
 import { moduleIcons } from '@/components/module-icons';
@@ -77,6 +77,9 @@ export function DashboardOverview({ m, owner, me: viewer, teammates, showAssista
       </svg><Icon aria-hidden="true"/></span><h3>{module.label}</h3><p>{module.description}</p><ArrowRight className="module-arrow" aria-hidden="true"/></Link>; })}</div></section>
       <div className="overview-side"><section className="quick-panel"><span className="eyebrow">POR DÓNDE EMPEZAR</span><h2>Haz espacio para lo importante.</h2><p>Encuentra a tus contactos y mantén sus expedientes a mano.</p><Link href="/crm/clientes">Consultar clientes<ArrowRight aria-hidden="true"/></Link><Link href="/crm/documentos">Abrir documentos<ArrowRight aria-hidden="true"/></Link><Link href="/crm/actividades">Ver actividades<ArrowRight aria-hidden="true"/></Link></section><section className="agenda-preview"><div className="agenda-preview-heading"><Calendar aria-hidden="true"/><span className="subtle-pill">Mes · Semana · Lista</span></div><h2>Agenda</h2><p>Reuniones, actividades, pagos y renovaciones en un solo calendario.</p><Link className="text-button" href="/agenda">Abrir mi agenda<ArrowRight aria-hidden="true"/></Link><div className="agenda-decoration" aria-hidden="true"><i/><i/><i/><i/><i/><i/><i/><i/><i/><i/></div></section></div>
     </div>
-    {showAssistants ? <section className="agents-panel"><div className="panel-heading"><div><span className="eyebrow">RUTA AJ</span><h2><MagicStar aria-hidden="true"/>Asistentes para cada etapa</h2></div><Link className="text-button" href="/asistentes">Abrir asistentes</Link></div><div className="agents">{agents.map((agent, index) => <Link key={agent.id} href={`/asistentes?agente=${agent.id}`} className="agent-link"><span className="agent-number">0{index + 1}</span><h3>{agent.name}</h3><p>{agent.short}</p></Link>)}</div></section> : null}
+    {showAssistants ? <section className="agents-panel"><div className="panel-heading">
+      <div><h2><MagicStar aria-hidden="true"/>Mi equipo de agentes</h2><p>Prepara una entrega o revisa tus seguimientos. Cada envío requiere tu confirmación.</p></div>
+      <Link className="text-button" prefetch={false} href="/asistentes"><CrewAvatar profile={{shape:0,color:0}} size={28}/> Abrir equipo</Link>
+    </div></section> : null}
   </div>;
 }

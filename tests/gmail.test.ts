@@ -153,6 +153,13 @@ test('Gmail refuses headers that cannot be replied to safely in the same thread'
 
 test('Gmail draft suggestions stay with one policy and OpenAI receives only purpose and attachment counts',async t=>{
   const {suggestedDocuments,draftWithOpenAI} = await import('../src/modules/gmail/reply-draft');
+  const state = globalThis as typeof globalThis & {ajDb?:PrismaClient};
+  const prev=state.ajDb;
+  const savedEnv={...process.env};
+  process.env.DATABASE_URL='postgresql://example.invalid/test';
+  const tx={crewBudget:{updateMany:async()=>({count:1})},agentRun:{create:async()=>({id:'test'}),updateMany:async()=>({count:1})}};
+  state.ajDb={$transaction:async(fn:(client:unknown)=>Promise<unknown>)=>fn(tx)} as unknown as PrismaClient;
+  t.after(()=>{state.ajDb=prev;process.env=savedEnv;});
   const oldKey = process.env.OPENAI_API_KEY;
   process.env.OPENAI_API_KEY='fixture-key';
   t.after(()=>{if(oldKey===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=oldKey;});
@@ -170,7 +177,7 @@ test('Gmail draft suggestions stay with one policy and OpenAI receives only purp
     assert.ok(!encoded.includes('Nombre privado'));
     return Response.json({id:'response-mock',object:'response',status:'completed',output:[{type:'message',role:'assistant',content:[{type:'output_text',text:'**Hola**. Adjunto la carátula.'}]}]});
   });
-  assert.match(await draftWithOpenAI('policy',documents,new AbortController().signal),/carátula/);
+  assert.match(await draftWithOpenAI('policy',documents,new AbortController().signal,{userId:'broker',purpose:'gmail-policy'}),/carátula/);
 });
 
 test('Gmail routes bind authorizations, inbox and disconnect to the signed-in broker',async t=>{

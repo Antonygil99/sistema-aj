@@ -211,11 +211,11 @@ export const tours: Tour[] = [
     { targets: ['.notice-actions', '.notices .empty-state'], title: 'Resuelve cada aviso', body: 'Envía el correo sugerido (lo revisas antes), registra que ya le avisaste por llamada o WhatsApp, o descártalo. Siempre puedes deshacer.' },
     { targets: ['.notices-tabs'], title: 'Plantillas de correo', body: 'Crea tus propias plantillas, inserta datos como chips y ajusta tus tiempos de aviso. Antes de enviar puedes editar y revisar el mensaje de cada cliente.' },
   ] },
-  { id: 'modulo:asistentes', kind: 'module', title: 'Asistentes', summary: 'Ocho asistentes expertos que consultan el CRM y proponen acciones que tú confirmas.', route: '/asistentes', minRole: 'SUPERADMIN', steps: [
-    { title: 'Asistentes de la Ruta AJ', body: 'Cada asistente es experto en una parte del proceso: primer contacto, cotización, entrega, renovaciones y pagos, siniestros, contenidos, análisis y aprendizaje interno.' },
-    { targets: ['.assistant-list'], title: 'Elige al experto', body: 'Cada uno conserva su conversación mientras estés en la pantalla. «Nueva conversación» empieza de cero.' },
-    { targets: ['.tpi-composer'], title: 'Pregunta o pide algo', body: 'Consultan la cartera con tus permisos y te muestran los pasos que siguen. «Pensar a fondo» responde con más detalle a un costo un poco mayor; apágalo para respuestas rápidas.' },
-    { targets: ['.assistant-chat'], title: 'Tú confirmas', body: 'Lo que cambie algo (una actividad, un prospecto, un aviso) aparece como propuesta con Confirmar o Descartar. Los correos se abren en el redactor para que los revises y envíes.' },
+  { id: 'modulo:asistentes', kind: 'module', title: 'Mi equipo de agentes', summary: 'Entrega de pólizas y seguimientos con revisión manual en Gmail.', route: '/asistentes', minRole: 'ADMIN', steps: [
+    { targets:['.crew-roster'], title:'Personaliza tu equipo', body:'Agrega agentes y configura su apariencia y sus accesos. Solo Entregas está en prueba.' },
+    { targets:['.crew-prompt'], title:'Consulta tu cartera', body:'Busca una póliza, escribe el nombre de un cliente o consulta tus pendientes. Las búsquedas se resuelven en el CRM.' },
+    { targets:['.crew-quick'], title:'Prueba un borrador', body:'Probar con ejemplo usa datos ficticios y descuenta el costo del borrador del presupuesto compartido. El ejemplo no se puede enviar.' },
+    { targets:['.crew-side-bottom'], title:'Conecta tu cuenta', body:'Autoriza tu propio Gmail. Antes de enviar, verifica los documentos, el destinatario y el mensaje.' },
   ] },
   { id: 'modulo:agenda', kind: 'module', title: 'Mi agenda', summary: 'Reuniones y recordatorios en tu Google Calendar.', route: '/agenda', steps: [
     { targets: ['.calendar-connection'], title: 'Tu cuenta de Google', body: 'Conecta la misma cuenta con la que entras al CRM. Cada persona gestiona su propia agenda.' },

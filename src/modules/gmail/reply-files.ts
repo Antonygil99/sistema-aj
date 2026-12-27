@@ -60,10 +60,11 @@ export async function parseReply(request:Request) {
 type ReviewedDocument = ReplyDocument & {storageKey:string;mimeType:string};
 
 // A verified recipient and the policy owner must both match before a reviewed file is selectable.
-export async function reviewedReplyDocuments(actor:Actor, recipient:string, ids?:string[]) {
+export async function reviewedReplyDocuments(actor:Actor, recipient:string, ids?:string[],caseId?:string) {
   const db = getAreaDb(actor);
   const policy = {
     ...deliverableWhere().policy,
+    ...(caseId?{id:caseId,status:'ACTIVE' as const}:{}),
     ownerEmail:actor.email ?? '__no_identity__',
     client:{archivedAt:null,OR:[
       {email:{equals:recipient,mode:'insensitive' as const}},
@@ -88,9 +89,9 @@ export function publicReplyDocument(document:ReviewedDocument):ReplyDocument {
   return {id,name,kind,policyId,policyNumber,clientName,clientId};
 }
 
-export async function loadReviewedReplyFiles(actor:Actor,recipient:string,ids:string[],local:ReplyFile[]) {
+export async function loadReviewedReplyFiles(actor:Actor,recipient:string,ids:string[],local:ReplyFile[],caseId?:string) {
   if (!ids.length) return local;
-  const approved = await reviewedReplyDocuments(actor,recipient,ids);
+  const approved = await reviewedReplyDocuments(actor,recipient,ids,caseId);
   if (approved.length!==ids.length || new Set(approved.map(doc=>doc.clientId)).size!==1)
     throw new GmailError('GMAIL_DOCUMENT_NOT_ALLOWED',422);
   const storage = getR2();

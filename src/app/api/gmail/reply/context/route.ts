@@ -27,7 +27,7 @@ export async function POST(request:Request) {
     if (!input.data.draft) return Response.json({documents,canDraft:replyDraftAvailable()},{headers:noStore});
 
     const selected = suggestedDocuments(input.data.draft,documents,[...new Set(input.data.selected)]);
-    const text = await draftWithOpenAI(input.data.draft,selected,request.signal);
+    const text = await draftWithOpenAI(input.data.draft,selected,request.signal,{userId:user.id,purpose:'gmail-'+input.data.draft});
     return Response.json({text,documentIds:selected.map(document=>document.id),documents},{headers:noStore});
   } catch (error) { return failure(error); }
 }

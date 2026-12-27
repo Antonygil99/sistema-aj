@@ -38,7 +38,6 @@ const secondary: { label: string; items: Destination[] }[] = [
   { label: 'Herramientas', items: [
     { href: '/recursos', label: 'Recursos', icon: Book1 },
     { href: '/crm/productos', label: 'Productos', icon: moduleIcons.productos },
-    { href: '/asistentes', label: 'Asistentes', icon: MagicStar, minimum: 'SUPERADMIN' },
     { href: '/novedades', label: 'Novedades', icon: Note },
   ] },
   { label: 'Administración', items: [
@@ -48,7 +47,7 @@ const secondary: { label: string; items: Destination[] }[] = [
   ] },
 ];
 // Rendered with pathname as its key: navigation always closes the flyout, including browser back/forward.
-export function WorkspaceNavigation({ role }: { role: AccessRole }) {
+export function WorkspaceNavigation({ role,pilot }: { role: AccessRole;pilot?:boolean }) {
   const pathname = usePathname();
   const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
   const trigger = useRef<HTMLButtonElement>(null), panel = useRef<HTMLDivElement>(null);
@@ -83,6 +82,7 @@ export function WorkspaceNavigation({ role }: { role: AccessRole }) {
   return <>
     <nav aria-label="Navegación principal" className="workspace-nav">
       <div className="nav-group nav-essential">{primary.filter(item => !item.minimum || hasRole(role,item.minimum)).map(({ href, label: title, icon: Icon }) => { const label=href==='/agenda'&&role==='SUPERADMIN'?'Agenda del equipo':title; return <Link key={href} href={href} prefetch={href === '/gmail' ? false : undefined} aria-current={active(href) ? 'page' : undefined} aria-label={label} data-tooltip={label}><Icon aria-hidden="true"/><span className="sidebar-label">{label}</span></Link>;})}</div>
+      {pilot&&<div className="nav-group"><Link href="/asistentes" prefetch={false} aria-label="Mi equipo de agentes" data-tooltip="Mi equipo de agentes" aria-current={active('/asistentes')?'page':undefined}><MagicStar/><span className="sidebar-label">Agentes</span></Link></div>}
       <div className="nav-group nav-more"><button ref={trigger} type="button" className={`sidebar-more-trigger${current ? ' is-active' : ''}`} aria-label={current ? `Más opciones · sección actual: ${current.label}` : 'Más opciones'} aria-expanded={open} aria-controls={open ? id : undefined} data-tooltip={current ? `Más · ${current.label}` : 'Más opciones'} onClick={() => open ? setPlace(null) : show()} onKeyDown={event => { if (event.key === 'ArrowDown' && !open) { event.preventDefault(); show(); } }}><More aria-hidden="true"/><span className="sidebar-label">Más</span>{current ? <span className="sidebar-more-dot" aria-hidden="true"/> : null}</button></div>
       <div className="nav-group nav-integrations" role="group" aria-label="Integraciones">
         {integrations.filter(item => !item.minimum || hasRole(role,item.minimum)).map(({href,label,icon:Icon}) =>

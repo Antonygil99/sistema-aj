@@ -596,6 +596,8 @@ model AccessGrant {
   updatedAt DateTime @updatedAt
 }
 model AuthUser {
+  crewProfiles CrewProfile[]
+  crewAccounts CrewAccount[]
   OauthClient_userId OauthClient[] @relation("OauthClient_userId")
   OauthRefreshToken_userId OauthRefreshToken[] @relation("OauthRefreshToken_userId")
   OauthAccessToken_userId OauthAccessToken[] @relation("OauthAccessToken_userId")
@@ -1114,6 +1116,7 @@ model BrokerEmailTemplate {
 }
 
 model Insurer {
+ crewAccounts CrewAccount[]
  id String @id @default(cuid())
  name String
  normalizedName String @unique
@@ -1153,4 +1156,31 @@ model CalendarPayment {
   updatedAt DateTime @updatedAt
   @@unique([userId, paymentId])
   @@index([userId, active])
+}
+
+// Private, per-broker crew. Only preset names and validated switches live in settings.
+model CrewProfile {
+  user AuthUser @relation(fields:[userId],references:[id],onDelete:Cascade,onUpdate:NoAction)
+  userId String
+  agent String
+  settings Json
+  @@id([userId, agent])
+}
+
+model CrewAccount {
+  user AuthUser @relation(fields:[userId],references:[id],onDelete:Cascade,onUpdate:NoAction)
+  insurer Insurer @relation(fields:[insurerId],references:[id],onDelete:Cascade,onUpdate:NoAction)
+  id String @id
+  userId String
+  agent String
+  insurerId String
+  label String
+  sealed String
+  @@index([userId, agent])
+}
+
+// Integer microdollars. One non-renewing balance across brokers and requests.
+model CrewBudget {
+  id String @id
+  used Int @default(0)
 }

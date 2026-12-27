@@ -1,0 +1,76 @@
+import 'server-only';
+import { createCipheriv, randomBytes, randomUUID } from 'node:crypto';
+import { z } from 'zod';
+import { getDb } from '@/lib/db';
+import type { Actor } from '@/lib/api';
+import { GmailError } from '@/modules/gmail/google';
+import { hasGmailSend, owner } from '@/modules/gmail/server';
+import { crewIds, pilot, profileFor, profileSchema, type CrewState } from './crew';
+import { budgetId } from './pilot-budget';
+
+export type CrewActor=Actor & {id:string;email:string};
+export function pilotAllowed(user:Pick<Actor,'email'|'role'>) {
+  return !!user.email && (user.role==='SUPERADMIN' || (user.role==='ADMIN' &&
+    process.env.AJ_CREW_EMAILS?.toLowerCase().split(',').map(s=>s.trim()).includes(user.email.toLowerCase())===true));
+}
+export async function crewOwner(request:Request) {
+  const actor=await owner(request);
+  if(actor.denied) return actor.denied;
+  if(!pilotAllowed(actor)) throw new GmailError('CREW_FORBIDDEN',403);
+  return actor;
+}
+
+const vaultKey=()=>{
+  const value=process.env.AJ_CREW_VAULT_KEY?.trim();
+  return value && /^[0-9a-f]{64}$/i.test(value) ? Buffer.from(value,'hex') : null;
+};
+export function sealAccount(meta:{id:string;userId:string;agent:string;insurerId:string},login:string,password:string){
+  const key=vaultKey();
+  if(!key)throw new GmailError('CREW_VAULT_OFFLINE',503);
+  const iv=randomBytes(12);
+  const cipher=createCipheriv('aes-256-gcm',key,iv);
+  cipher.setAAD(Buffer.from(JSON.stringify(['aj-crew-v1',meta.id,meta.userId,meta.agent,meta.insurerId])));
+  const encrypted=Buffer.concat([cipher.update(JSON.stringify({login,password}),'utf8'),cipher.final()]);
+  return 'v1.'+[iv,encrypted,cipher.getAuthTag()].map(b=>b.toString('base64url')).join('.');
+}
+
+export const configSchema=z.discriminatedUnion('action',[
+  z.strictObject({action:z.literal('save'),agent:z.enum(crewIds),settings:profileSchema}),
+  z.strictObject({action:z.literal('account'),agent:z.enum(crewIds),label:z.string().trim().min(1).max(48),
+    insurerId:z.string().min(1).max(100),login:z.string().trim().min(1).max(220),password:z.string().min(1).max(512)}),
+  z.strictObject({action:z.literal('forget'),agent:z.enum(crewIds),id:z.uuid()}),
+]);
+export async function configureCrew(userId:string,input:z.infer<typeof configSchema>){
+  const db=getDb();
+  const key={userId,agent:input.agent};
+  if(input.action==='save'){
+    await db.crewProfile.upsert({where:{userId_agent:key},create:{...key,settings:input.settings},update:{settings:input.settings}});
+  }else if(input.action==='forget'){
+    await db.crewAccount.deleteMany({where:{...key,id:input.id}});
+  }else{
+    if(!await db.insurer.findUnique({where:{id:input.insurerId},select:{id:true}})) throw new GmailError('CREW_INVALID',400);
+    const meta={...key,id:randomUUID(),insurerId:input.insurerId};
+    await db.crewAccount.create({data:{...meta,label:input.label,sealed:sealAccount(meta,input.login,input.password)},select:{id:true}});
+  }
+}
+export async function crewState(userId:string):Promise<CrewState>{
+  const db=getDb();
+  const [rows,accounts,insurers,budget,link]=await Promise.all([
+    db.crewProfile.findMany({where:{userId},select:{agent:true,settings:true}}),
+    db.crewAccount.findMany({where:{userId},select:{id:true,agent:true,label:true,insurerId:true},orderBy:{label:'asc'}}),
+    db.insurer.findMany({select:{id:true,name:true},orderBy:{name:'asc'}}),
+    db.crewBudget.findUnique({where:{id:budgetId}}),
+    db.gmailConnection.findUnique({where:{userId},select:{accountId:true}}),
+  ]);
+  const account=link?.accountId ? await db.authAccount.findFirst({where:{id:link.accountId,userId,providerId:'google'},select:{scope:true}}):null;
+  return {profiles:Object.fromEntries(crewIds.map(id=>[id,profileFor(id,rows.find(r=>r.agent===id)?.settings)])) as CrewState['profiles'],
+    accounts,insurers,budget:budget?.used??1000000,vault:Boolean(vaultKey()),ready:Boolean(process.env.OPENAI_API_KEY?.trim()&&budget),
+    gmail:account ? (hasGmailSend(account.scope)?'connected':'authorize'):'disconnected'};
+}
+export async function deliveryAccess(userId:string){
+  const saved=await getDb().crewProfile.findUnique({where:{userId_agent:{userId,agent:pilot}}});
+  if(saved && !profileSchema.safeParse(saved.settings).success) throw new GmailError('CREW_FORBIDDEN',403);
+  const profile=profileFor(pilot,saved?.settings);
+  if(!profile.added)throw new GmailError('CREW_FORBIDDEN',403);
+  return profile;
+}

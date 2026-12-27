@@ -7,6 +7,10 @@ export const gmailId = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
 export const maxReplyLength = 10000;
 export const replyRequest = z.strictObject({
   id: gmailId,
+  delivery:z.strictObject({
+    caseId:z.string().min(1).max(100),recipient:z.email().max(254),
+    intent:z.enum(['policy','receipt','followup']),newMessage:z.boolean(),confirmed:z.literal(true),
+  }).optional(),
   requestId: z.uuid(),
   text: z.string().max(maxReplyLength).trim().min(1).refine(value => !value.includes('\0')),
   rich: z.boolean().optional(),
@@ -98,8 +102,9 @@ function filePart(file:ReplyFile) {
   ],file.bytes);
 }
 
-export function replyMime(sender: string, target: NonNullable<ReturnType<typeof replyTarget>>, content: string|ReplyContent) {
+export function replyMime(sender: string, target: NonNullable<ReturnType<typeof replyTarget>> | {to:string;subject:string}, content: string|ReplyContent) {
   if (singleMailbox(sender) !== sender) throw new Error('Invalid Gmail mailbox');
+  if(singleMailbox(target.to)!==target.to || /[\r\n]/.test(target.subject))throw new Error('Invalid email target');
   const draft = typeof content==='string'?{text:content}:content;
   const files = draft.files??[];
   const images = files.filter(file=>file.inlineId);
@@ -117,8 +122,7 @@ export function replyMime(sender: string, target: NonNullable<ReturnType<typeof 
     'From: ' + sender,
     'To: ' + target.to,
     'Subject: ' + mimeSubject(target.subject),
-    'In-Reply-To: ' + target.messageId,
-    'References: ' + target.references.join('\r\n '),
+    ...('messageId' in target?['In-Reply-To: '+target.messageId,'References: '+target.references.join('\r\n ')]:[]),
     'MIME-Version: 1.0',
     message,
   ].join(crlf)).toString('base64url');

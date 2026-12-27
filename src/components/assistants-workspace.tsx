@@ -153,7 +153,7 @@ export function AssistantsWorkspace({ initialAgent, configured, canAct, isSupera
     <div className="tpi-assistant">{turn.steps.length ? <p className="tpi-past-steps">Consultó: {turn.steps.map(step => step.text).join(' · ')}</p> : null}<div className="tpi-answer"><AnswerBlocks text={turn.answer}/></div>{proposalCards(turn, true)}</div>
   </div>)}</> : undefined;
   return <div className="assistants">
-    <nav ref={list} className="assistant-list" aria-label="Asistentes">{agents.map(item => { const ItemIcon = icons[item.icon] ?? Messages2; return <button key={item.id} type="button" aria-current={item.id === agentId ? 'true' : undefined} onClick={() => choose(item.id)}>
+    <nav ref={list} className="assistant-list" aria-label="Asistentes">{agents.map(item => { const ItemIcon = icons[item.icon] ?? Messages2; if(item.id==='entrega-poliza')return <Link key={item.id} href="/asistentes">Volver a mi equipo</Link>;return <button key={item.id} type="button" aria-current={item.id === agentId ? 'true' : undefined} onClick={() => choose(item.id)}>
       <span className="assistant-icon"><ItemIcon aria-hidden="true"/></span><span><strong>{item.name}</strong><small>{item.short}</small></span>
     </button>; })}</nav>
     <section className="assistant-chat" aria-labelledby="asistente-titulo">

@@ -169,7 +169,7 @@ export function gmailClient(token: string, signal?: AbortSignal, transport = fet
       if (!target) throw new GmailError('GMAIL_REPLY_UNAVAILABLE',422);
       return target;
     },
-    async sendReply(reply:{threadId:string;raw:string}):Promise<'sent'|'thread_unconfirmed'> {
+    async sendReply(reply:{threadId?:string;raw:string}):Promise<'sent'|'thread_unconfirmed'> {
       const response = await transport('https://gmail.googleapis.com/gmail/v1/users/me/messages/send?fields=id%2CthreadId',{
         method:'POST', headers:{Authorization:'Bearer ' + token,'Content-Type':'application/json'},
         body:JSON.stringify(reply), signal:AbortSignal.timeout(15000),cache:'no-store',redirect:'error',
@@ -183,7 +183,7 @@ export function gmailClient(token: string, signal?: AbortSignal, transport = fet
       if ([400,404,422].includes(response.status)) throw new GmailError('GMAIL_SEND_REJECTED',422);
       if (!response.ok) throw new GmailError('GMAIL_SEND_UNKNOWN',502);
       const sent = z.object({id:messageId,threadId:messageId}).safeParse(await response.json().catch(()=>null));
-      return sent.success && sent.data.threadId === reply.threadId ? 'sent' : 'thread_unconfirmed';
+      return sent.success && (!reply.threadId || sent.data.threadId === reply.threadId) ? 'sent' : 'thread_unconfirmed';
     },
   };
 }
