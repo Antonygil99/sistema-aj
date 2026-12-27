@@ -11,7 +11,7 @@ type Policy={id:string;number:string;insurer:string;status:string;startDate:stri
 type View={policies:Policy[];rows:{id:string;status:string;data:{change:keyof typeof changeLabels};policy:{number:string};updatedAt:string}[]};
 export function ClientProceduresPanel({clientId}:{clientId:string}){
  const router=useRouter(),key=useRef(''),pending=useRef(false);
- const [open,setOpen]=useState(false),[data,setData]=useState<View|null>(null),[policyId,setPolicyId]=useState(''),[change,setChange]=useState<'ADDRESS'|'RFC'>('ADDRESS'),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [open,setOpen]=useState(true),[data,setData]=useState<View|null>(null),[policyId,setPolicyId]=useState(''),[change,setChange]=useState<'ADDRESS'|'RFC'>('ADDRESS'),[busy,setBusy]=useState(false),[error,setError]=useState('');
  async function load(){setBusy(true);setError('');try{const d=await apiFetch<View>(`/api/dossiers/${clientId}/procedures`);setData(d);}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
  const policies=data?.policies.filter(p=>/^met\s*life$/i.test(p.insurer.trim())&&p.catalogProduct?.line==='MEDICAL'&&p.status!=='CANCELLED')??[];
  async function start(){if(pending.current)return;pending.current=true;setBusy(true);setError('');try{key.current ||= crypto.randomUUID();const result=await apiFetch<{id:string}>(`/api/dossiers/${clientId}/procedures`,{method:'POST',json:{policyId,change,requestKey:key.current}});router.push(`/tramites/${result.id}`);}catch(e){setError((e as Error).message);}finally{pending.current=false;setBusy(false);}}

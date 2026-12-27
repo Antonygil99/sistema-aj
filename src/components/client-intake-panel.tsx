@@ -11,7 +11,7 @@ import { IntakeDiscovery, TourButton } from './feature-discovery';
 type Data={client:{name:string;email:string|null;phone:string|null;taxId:string|null;updatedAt:string};intake:null|{status:string;revision:number;answers:IntakeProfile|null;approvedAnswers:IntakeProfile|null;approvedAt:string|null;expiresAt:string|null;linkActive:boolean}};
 const stateLabels:Record<string,string>={DRAFT:'En preparación',SUBMITTED:'Respuestas pendientes de revisión',APPROVED:'Ficha revisada'};
 export function ClientIntakePanel({clientId}:{clientId:string}){
-  const router=useRouter();const [data,setData]=useState<Data|null>(null),[loaded,setLoaded]=useState(false),[open,setOpen]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[editing,setEditing]=useState(false),[share,setShare]=useState<{url:string;pin:string;expiresAt:string}|null>(null),[fields,setFields]=useState<string[]>([]),[reviewed,setReviewed]=useState(false);
+  const router=useRouter();const [data,setData]=useState<Data|null>(null),[loaded,setLoaded]=useState(false),[open,setOpen]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[editing,setEditing]=useState(false),[share,setShare]=useState<{url:string;pin:string;expiresAt:string}|null>(null),[fields,setFields]=useState<string[]>([]),[reviewed,setReviewed]=useState(false);
   const endpoint=`/api/dossiers/${clientId}/intake`;
   async function load(){const result=await apiFetch<Data>(endpoint);setData(result);setReviewed(false);setLoaded(true);return result;}
   async function run(fn:()=>Promise<void>){setBusy(true);setError('');setNotice('');try{await fn();}catch(e){setError((e as Error).message);}finally{setBusy(false);}}

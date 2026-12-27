@@ -1,4 +1,6 @@
 'use client';
+import { formatDate } from '@/modules/resources/config';
+import { CaseFolder } from './case-folder';
 import {matchesSearch} from '@/modules/smart-search';
 import {Select} from '@/components/ui/select';
 
@@ -34,20 +36,21 @@ const accept = '.pdf,.jpg,.jpeg,.png,.webp,.mp3,.ogg,.wav,.mp4';
 const PAGE = 20;
 const kindLabel = (mime: string) => mime === 'application/pdf' ? 'PDF' : mime.startsWith('image/') ? 'Imagen' : mime.startsWith('audio/') ? 'Audio' : mime.startsWith('video/') ? 'Video' : 'Archivo';
 const archivedDate = (value: string) => new Date(value).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'America/Mexico_City' });
-export function DocumentLibrary({ initial, initialTotal, initialFolders, options, canUpload, canDelete, configured, configurationMessage, clientId = null, clientName, initialFolderId = null, userName = '' }: { userName?: string; initialFolderId?: string | null; initial: DocumentRow[]; initialTotal: number; initialFolders: FolderRow[]; options: DocumentOption[]; canUpload: boolean; canDelete: boolean; configured: boolean; configurationMessage?: string; clientId?: string | null; clientName?: string }) {
+export function DocumentLibrary({ onBrowse, onFolders, initial, initialTotal, initialFolders, options, canUpload, canDelete, configured, configurationMessage, clientId = null, clientName, initialFolderId = null, userName = '' }: { onBrowse?: (target:string|null)=>void; onFolders?: (items:FolderRow[])=>void; userName?: string; initialFolderId?: string | null; initial: DocumentRow[]; initialTotal: number; initialFolders: FolderRow[]; options: DocumentOption[]; canUpload: boolean; canDelete: boolean; configured: boolean; configurationMessage?: string; clientId?: string | null; clientName?: string }) {
   const router = useRouter();
   const toast = useToast();
   const confirm = useConfirm();
   const { enqueue } = useUploads();
   const [rows, setRows] = useState(initial);
   const [folders, setFolders] = useState(initialFolders);
+  useEffect(() => { onFolders?.(folders); }, [onFolders, folders]);
   const [total, setTotal] = useState(initialTotal);
   const [folderId, setFolderId] = useState<string | null>(initialFolderId);
   const [skip, setSkip] = useState(0);
   const [query, setQuery] = useState('');
   const [activeQuery, setActiveQuery] = useState('');
   const { preferences, update: updatePreferences } = usePreferences();
-  const [view, setViewState] = useState<'grid' | 'list'>(preferences.views.documentos ?? 'grid');
+  const [view, setViewState] = useState<'grid' | 'list'>(preferences.views.documentos ?? (onBrowse ? 'list' : 'grid'));
   const setView = (next: 'grid' | 'list') => { setViewState(next); updatePreferences({ views: { documentos: next } }); };
   const [busy, setBusy] = useState(false);
   const [opening, setOpening] = useState<string | null>(null);
@@ -84,7 +87,7 @@ export function DocumentLibrary({ initial, initialTotal, initialFolders, options
     finally { if (!quiet) setBusy(false); }
   }, [clientId, toast]);
   // The folder tilts open (same CSS as client dossiers) while its contents load.
-  async function openFolder(target: string) { setOpening(target); try { await load(target); } finally { setOpening(null); } }
+  async function openFolder(target: string) { if (onBrowse) return onBrowse(target); setOpening(target); try { await load(target); } finally { setOpening(null); } }
   // Background uploads and teammates' changes refresh the open folder without interrupting the user.
   useEffect(() => {
     const refresh = () => { const { folderId: target, skip: at, query: search } = position.current; void load(target, at, search, true); };
@@ -247,13 +250,13 @@ export function DocumentLibrary({ initial, initialTotal, initialFolders, options
   const portal = menu ? portalTarget() : null;
   return <>
     <div className="drive-toolbar">
-      <div><div className="eyebrow">BIBLIOTECA PRIVADA</div><h2>{clientName ? `Archivos de ${clientName}` : 'Archivos del equipo'}</h2></div>
+      <div><div className="eyebrow">BIBLIOTECA PRIVADA</div><h2>{onBrowse ? (folderId ? currentLabel : 'Documentos') : clientName ? `Archivos de ${clientName}` : 'Archivos del equipo'}</h2></div>
       <div className="file-actions">
         {canUpload ? <><button type="button" className="button button-soft" disabled={busy} onClick={() => openFolderEditor('new')}><Add aria-hidden="true"/>Nueva carpeta</button><button type="button" className="button" disabled={!configured} onClick={() => fileRef.current?.click()}><DocumentUpload aria-hidden="true"/>Subir archivos</button>{clientId && configured ? <button type="button" className="button button-soft" onClick={() => sendByEmail()}><Send2 aria-hidden="true"/>Enviar por correo</button> : null}</> : null}
         <div className="segmented" role="group" aria-label="Vista"><button type="button" aria-label="Tarjetas" aria-pressed={view === 'grid'} onClick={() => setView('grid')}><Category aria-hidden="true"/></button><button type="button" aria-label="Lista" aria-pressed={view === 'list'} onClick={() => setView('list')}><RowVertical aria-hidden="true"/></button></div>
       </div>
     </div>
-    <p className="lead-small">Hasta 4 MB por archivo · {canUpload ? 'Las cargas siguen en segundo plano mientras navegas. Arrastra archivos aquí, o un archivo sobre una carpeta para moverlo. Usa ⋯ o clic derecho sobre una carpeta para renombrarla, cambiarle el color, archivarla o eliminarla.' : 'Acceso de consulta y descarga.'}</p>
+    <p className="lead-small">Hasta 4 MB por archivo · {onBrowse && canUpload ? 'Arrastra archivos para subirlos o muévelos a una carpeta.' : canUpload ? 'Las cargas siguen en segundo plano mientras navegas. Arrastra archivos aquí, o un archivo sobre una carpeta para moverlo. Usa ⋯ o clic derecho sobre una carpeta para renombrarla, cambiarle el color, archivarla o eliminarla.' : 'Acceso de consulta y descarga.'}</p>
     {!configured ? <p role="alert" className="notice">{configurationMessage || 'El almacenamiento no está disponible.'}</p> : null}
     <input type="file" multiple accept={accept} ref={fileRef} className="sr-only" tabIndex={-1} onChange={event => { if (event.target.files) upload(Array.from(event.target.files)); }}/>
     <form className="resource-filters" onSubmit={event => { event.preventDefault(); void load(folderId, 0, query.trim()); }}>
@@ -263,7 +266,7 @@ export function DocumentLibrary({ initial, initialTotal, initialFolders, options
       {!clientId ? <label><span className="sr-only">Abrir la biblioteca de un expediente</span><Select value="" onChange={event => { if (event.target.value) router.push(`/crm/documentos?clientId=${encodeURIComponent(event.target.value)}`); }}><option value="">Abrir expediente…</option>{options.filter(option => option.kind === 'clientId').map(option => <option key={option.id} value={option.id}>{option.label}</option>)}</Select></label> : <Link className="text-button" href="/crm/documentos">Archivos del equipo</Link>}
     </form>
     <div className="drive-path">
-      <nav className="drive-breadcrumb" aria-label="Ruta de carpetas"><button type="button" className="text-button" disabled={busy} onClick={() => void load(null)}>{clientName || 'Mi unidad'}</button>{path.map(folder => <span key={folder.id}><ArrowRight3 aria-hidden="true"/><button type="button" className="text-button" disabled={busy} onClick={() => void load(folder.id)}>{folder.name}</button></span>)}</nav>
+      {!onBrowse && <nav className="drive-breadcrumb" aria-label="Ruta de carpetas"><button type="button" className="text-button" disabled={busy} onClick={() => void load(null)}>{clientName || 'Mi unidad'}</button>{path.map(folder => <span key={folder.id}><ArrowRight3 aria-hidden="true"/><button type="button" className="text-button" disabled={busy} onClick={() => void load(folder.id)}>{folder.name}</button></span>)}</nav>}
       {canUpload ? <button type="button" className="text-button drive-archived" onClick={openArchived}><Archive aria-hidden="true"/>Archivadas</button> : null}
     </div>
     <section ref={areaRef} className={`drive-area${dragging ? ' is-dragging' : ''}`} aria-label={`Contenido de ${currentLabel}`} aria-busy={busy}
@@ -272,23 +275,32 @@ export function DocumentLibrary({ initial, initialTotal, initialFolders, options
       {dragging ? <div className="drop-hint" aria-hidden="true"><DocumentUpload/><strong>Suelta para subir a {currentLabel}</strong></div> : null}
       {empty ? <EmptyState illustration={activeQuery ? 'busqueda' : 'documentos'} title={activeQuery ? 'Sin coincidencias en esta carpeta' : folderId ? 'Esta carpeta está vacía' : 'Tu biblioteca está lista'} message={activeQuery ? 'Prueba con otro nombre o busca en otra carpeta.' : canUpload ? 'Arrastra archivos aquí o usa «Subir archivos». Se guardan de forma privada.' : 'Todavía no hay archivos.'}
         action={activeQuery ? <button type="button" className="button button-soft" onClick={() => void load(folderId)}>Limpiar búsqueda</button> : canUpload && configured ? <button type="button" className="button" onClick={() => fileRef.current?.click()}><DocumentUpload aria-hidden="true"/>Subir archivos</button> : undefined}/>
-      : view === 'grid' ? <>
-        {visibleFolders.length ? <div className="dossier-grid">{visibleFolders.map(folder => <article data-item className={`dossier-card doc-folder folder-color-${folderColorOf(folder)}`} key={folder.id}
+      : <>
+        {visibleFolders.length && (onBrowse || view === 'grid') ? <div className={onBrowse?'cx-docfolders':'dossier-grid'}>{visibleFolders.map(folder => <article data-item className={`${onBrowse ? "cx-docfolder" : "dossier-card doc-folder"} folder-color-${folderColorOf(folder)}`} key={folder.id}
           onContextMenu={event => openMenu(event, folder, folderButton(event, '.folder-open'))} onDragOver={event => event.preventDefault()} onDrop={event => drop(event, folder.id)}>
           {opening === folder.id ? <span className="link-pending" data-pending="true" aria-hidden="true"/> : null}
-          <span className="folder-sheet" aria-hidden="true"/>
-          <div className="folder-front">
-            <button type="button" className="folder-open" disabled={busy} onClick={() => void openFolder(folder.id)}><span className="folder-icon" aria-hidden="true"><Folder2 size={26} className="folder-glyph-closed"/><FolderOpen size={26} className="folder-glyph-open"/></span><h3>{folder.name}</h3><small>Abrir carpeta</small></button>
+          {!onBrowse && <span className="folder-sheet" aria-hidden="true"/>}
+          <div className={onBrowse?'cx-docface':'folder-front'}>
+            <button type="button" className="folder-open" disabled={busy} onClick={() => void openFolder(folder.id)}>{onBrowse ? <CaseFolder icon={FolderOpen}/> : <span className="folder-icon" aria-hidden="true"><Folder2 size={26} className="folder-glyph-closed"/><FolderOpen size={26} className="folder-glyph-open"/></span>}<h3>{folder.name}</h3>{!onBrowse && <small>Abrir carpeta</small>}</button>
             {canUpload ? <button type="button" className="icon-button folder-menu" aria-label={`Opciones de ${folder.name}`} aria-haspopup="menu" aria-expanded={menu?.toggle !== null && menuFolder?.id === folder.id} onClick={event => toggleMenu(event, folder)}><More aria-hidden="true"/></button> : null}
           </div>
         </article>)}</div> : null}
-        {rows.length ? <div className="file-grid">{rows.map(row => <article data-item className="file-card" key={row.id} draggable={canUpload && !busy} onDragStart={event => event.dataTransfer.setData('application/x-aj-document', row.id)}>
+        {onBrowse && rows.length > 0 && <h3 className="cx-files-heading">Archivos</h3>}
+        {view === 'grid' ? rows.length ? <div className="file-grid">{rows.map(row => <article data-item className="file-card" key={row.id} draggable={canUpload && !busy} onDragStart={event => event.dataTransfer.setData('application/x-aj-document', row.id)}>
           <DocumentText aria-hidden="true"/><h3>{row.name}</h3><p>{kindLabel(row.mimeType)} · {row.client?.name || row.policy?.number || row.claim?.reference || 'General'} · {row.createdAt.slice(0, 10)}</p>{fileActions(row)}
-        </article>)}</div> : null}
-      </> : <div className="table-wrap"><table><thead><tr><th>Nombre</th><th>Tipo</th><th>Expediente</th><th><span className="sr-only">Acciones</span></th></tr></thead><tbody>
+        </article>)}</div> : null
+        : onBrowse ? rows.length > 0 && <div className="cx-files">
+          {rows.map(row => <article key={row.id} data-item draggable={canUpload && !busy} onDragStart={event => event.dataTransfer.setData('application/x-aj-document', row.id)}>
+            <DocumentText size={18} aria-hidden="true"/>
+            <div><strong>{row.name}</strong><small>{kindLabel(row.mimeType)}{row.policy?.number ? ' · '+row.policy.number : row.claim?.reference ? ' · '+row.claim.reference : ''}</small></div>
+            <time dateTime={row.createdAt}>{formatDate(row.createdAt)}</time>
+            {fileActions(row)}
+          </article>)}
+        </div> : <div className="table-wrap"><table><thead><tr><th>Nombre</th><th>Tipo</th><th>Expediente</th><th><span className="sr-only">Acciones</span></th></tr></thead><tbody>
         {visibleFolders.map(folder => <tr data-item key={folder.id} onContextMenu={event => openMenu(event, folder, folderButton(event, '.row-link'))} onDragOver={event => event.preventDefault()} onDrop={event => drop(event, folder.id)}><td><button type="button" className="row-link" disabled={busy} onClick={() => void openFolder(folder.id)}><Folder2 aria-hidden="true" className={`folder-ink folder-color-${folderColorOf(folder)}`}/>{folder.name}</button></td><td>Carpeta</td><td>—</td><td className="row-actions">{canUpload ? <button type="button" className="icon-button" aria-label={`Opciones de ${folder.name}`} aria-haspopup="menu" aria-expanded={menu?.toggle !== null && menuFolder?.id === folder.id} onClick={event => toggleMenu(event, folder)}><More aria-hidden="true"/></button> : null}</td></tr>)}
         {rows.map(row => <tr data-item key={row.id} draggable={canUpload && !busy} onDragStart={event => event.dataTransfer.setData('application/x-aj-document', row.id)}><td>{row.name}</td><td>{kindLabel(row.mimeType)}</td><td>{row.client?.name || row.policy?.number || row.claim?.reference || 'General'}</td><td className="row-actions">{fileActions(row)}</td></tr>)}
       </tbody></table></div>}
+      </>}
     </section>
     {total > PAGE ? <div className="document-pagination"><button type="button" className="text-button" disabled={busy || skip === 0} onClick={() => void load(folderId, Math.max(0, skip - PAGE), activeQuery)}>Anterior</button><span>{skip + 1}–{Math.min(skip + PAGE, total)} de {total} archivos</span><button type="button" className="text-button" disabled={busy || skip + PAGE >= total} onClick={() => void load(folderId, skip + PAGE, activeQuery)}>Siguiente</button></div> : null}
     {menu && portal ? createPortal(<div ref={menuRef} className="drive-context" role="menu" tabIndex={-1} aria-label={menuFolder ? `Opciones de ${menuFolder.name}` : `Acciones en ${currentLabel}`} style={{ left: menu.x, top: menu.y }} onKeyDown={menuKeys} onContextMenu={event => event.preventDefault()}>

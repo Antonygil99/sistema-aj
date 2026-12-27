@@ -127,7 +127,7 @@ export function EmailComposer({ request, senderName, onClose, onSent }: { reques
           {options.recipients.length ? options.recipients.map(recipient => <label key={recipient.email} className="email-check">
             <input type="checkbox" checked={to.includes(recipient.email)} onChange={() => { setVerified(false);setTo(current => toggle(current, recipient.email)); setDirty(true); }}/>
             <span><strong>{recipient.name}</strong> <small>{recipient.label} · {recipient.email}</small></span>
-          </label>) : <p className="form-hint">Este cliente no tiene correo ni contactos con correo. <Link href={`/crm/clientes/${options.client.id}#contactos`}>Agrégalos en su expediente</Link>.</p>}
+          </label>) : <p className="form-hint">Este cliente no tiene correo ni contactos con correo. <a href={`/crm/clientes/${options.client.id}#contactos`}>Agrégalos en su expediente</a>.</p>}
           {errors.to ? <small id={`${ids.to}-error`} className="field-error">{errors.to}</small> : null}
           <small className="form-hint">Solo el cliente y sus contactos registrados. Para escribir a alguien más, agrégalo como contacto.</small>
         </fieldset>

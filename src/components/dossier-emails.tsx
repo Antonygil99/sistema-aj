@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { DirectSend, Edit2 } from '@/components/icons';
 import { statusLabels, type EmailStatus } from '@/modules/email/rules';
@@ -13,9 +13,10 @@ const EmailComposer = dynamic(() => import('./email-composer').then(module => mo
 const kinds: Record<string, string> = { DOCUMENTOS: 'Documentos', BIENVENIDA: 'Bienvenida' };
 const when = (iso: string) => new Date(iso).toLocaleString('es-MX', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'America/Mexico_City' });
 // The emails written to this client (documents, welcome) and the buttons to write a new one.
-export function DossierEmails({ clientId, clientName, senderName, initial, canSend }: { clientId: string; clientName: string; senderName: string; initial: EmailHistoryItem[]; canSend: boolean }) {
+export function DossierEmails({ clientId, clientName, senderName, initial, onHistory, canSend }: { clientId: string; clientName: string; senderName: string; initial: EmailHistoryItem[]; onHistory?: (rows: EmailHistoryItem[]) => void; canSend: boolean }) {
   const toast = useToast();
   const [history, setHistory] = useState(initial);
+  useEffect(() => { onHistory?.(history); }, [history, onHistory]);
   const [request, setRequestState] = useState<ComposerRequest | null>(null);
   const [used, setUsed] = useState(false);
   const setRequest = (next: ComposerRequest | null) => { if (next) setUsed(true); setRequestState(next); };

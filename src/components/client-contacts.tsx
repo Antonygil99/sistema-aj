@@ -1,5 +1,5 @@
 'use client';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { TickCircle, Call, Edit2, Profile2User, Sms, Trash, UserAdd } from '@/components/icons';
 import { ApiError, apiFetch } from './ui/client-api';
 import { useConfirm } from './ui/confirm';
@@ -11,10 +11,11 @@ type Field = keyof Draft;
 const empty: Draft = { name: '', role: '', email: '', phone: '' };
 const labels: Record<Field, string> = { name: 'Nombre', role: 'Relación', email: 'Correo electrónico', phone: 'Teléfono' };
 // People besides the client who may receive emails about it (HR of a company, a relative). Only contact data.
-export function ClientContacts({ clientId, initial, canEdit }: { clientId: string; initial: ContactRow[]; canEdit: boolean }) {
+export function ClientContacts({ clientId, initial, onContacts, canEdit }: { clientId: string; initial: ContactRow[]; onContacts?: (rows: ContactRow[]) => void; canEdit: boolean }) {
   const toast = useToast();
   const confirm = useConfirm();
   const [contacts, setContacts] = useState(initial);
+  useEffect(() => { onContacts?.(contacts); }, [contacts, onContacts]);
   const [editing, setEditing] = useState<ContactRow | 'new' | null>(null);
   const [draft, setDraft] = useState<Draft>(empty);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});

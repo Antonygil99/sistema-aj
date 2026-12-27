@@ -14,7 +14,7 @@ import Link from 'next/link';
 import {PolicyExtraction} from './policy-extraction';
 import {extractionToDraft,type ExtractedPolicy} from '@/modules/polizas/extraction';
 import { clientIssues, frequencies, makeSchedule, policyInput, dossierInput } from '@/modules/clientes/dossier-policy';
-export function DossierWizard({ clientId, prospect }: { clientId?: string; prospect?: { id: string; name: string; email: string; phone: string;line?:BusinessLine;vehicle?:string;paymentFrequency?:string } }) {
+export function DossierWizard({ clientId, prospect, onSaved }: { onSaved?: () => void; clientId?: string; prospect?: { id: string; name: string; email: string; phone: string;line?:BusinessLine;vehicle?:string;paymentFrequency?:string } }) {
   const actor=useBrokerScope();const lines=actorLines(actor);const router=useRouter(); const toast=useToast(); const confirm=useConfirm(); const schedulePending=useRef(false); const [changingSchedule,setChangingSchedule]=useState(false); const stepRef=useRef<HTMLDivElement>(null); const [step,setStep]=useState(clientId?1:0); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
   const [client,setClient]=useState({name:prospect?.name??'',email:prospect?.email??'',phone:prospect?.phone??'',taxId:''});
   const [policy,setPolicy]=useState({line:prospect?.line??defaultLine(actor),vehicle:prospect?.vehicle??'',number:'',insurer:'',product:'',premium:'',currency:'MXN',startDate:'',endDate:''});
@@ -58,7 +58,7 @@ export function DossierWizard({ clientId, prospect }: { clientId?: string; prosp
     try{
       if(!saved){const result=await apiFetch<{data:{id:string;policyId?:string|null}}>(clientId?`/api/dossiers/${clientId}/policies`:'/api/dossiers',{method:'POST',json:clientId?{...policyData(),...(prospect?{prospectId:prospect.id}:{})}:{client:clientData(),...(withPolicy?{policy:policyData()}:{}),...(prospect?{prospectId:prospect.id}:{})}});saved={clientId:clientId||result.data.id,policyId:clientId?result.data.id:result.data.policyId??null};setCreated(saved);}
       if(sourceFile&&saved.policyId){const form=new FormData();form.set('file',sourceFile);form.set('policyId',saved.policyId);await apiFetch('/api/documents',{method:'POST',body:form});setSourceFile(null);}
-      toast({kind:'success',title:clientId?'Póliza registrada':'Expediente creado',message:clientId?`${policy.number} · ${payments.length} recibos`:client.name.trim()});router.push(`/crm/clientes/${saved.clientId}`);router.refresh();
+      toast({kind:'success',title:clientId?'Póliza registrada':'Expediente creado',message:clientId?`${policy.number} · ${payments.length} recibos`:client.name.trim()});if(onSaved)onSaved();else router.push(`/crm/clientes/${saved.clientId}`);router.refresh();
     }catch(e){const message=saved?'El registro ya quedó guardado. Falta adjuntar la carátula; puedes reintentar aquí sin crear otra póliza, o subirla desde el expediente.':e instanceof Error?e.message:'No se pudo guardar.';setError(message);toast({kind:'error',title:saved?'Carátula pendiente':'No se guardó',message});setBusy(false);}
   }
   return <section className="document-panel wizard"><div className="wizard-steps">{['Cliente','Póliza','Pagos','Revisión'].map((label,i)=><span key={label} aria-current={step===i?'step':undefined}>{i+1}. {label}</span>)}</div>
