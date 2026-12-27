@@ -22,11 +22,14 @@ export async function GET(request: Request) {
     const clientId = z.string().max(100).nullable().parse(url.searchParams.get('clientId'));
     await folderScope(folderId, clientId);
     const where = { ...scopeWhere(clientId), folderId, archivedAt: null, ...await cachedSearchWhere('documentos',query,auth.actor) };
-    const [data, total] = await getAreaDb(auth.actor).$transaction([
-      getAreaDb(auth.actor).document.findMany({ where, take, skip, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: documentSelect }),
-      getAreaDb(auth.actor).document.count({ where }),
-    ]);
-    const folders = await getAreaDb(auth.actor).documentFolder.findMany({ where: { clientId, archivedAt: null }, orderBy: { name:'asc' }, select: folderSelect });
+    const db = getAreaDb(auth.actor);
+    // Prisma can fetch document relations concurrently. Let the pool schedule these
+    // reads instead of pinning them to a single transaction client.
+    const data = await db.document.findMany({ where, take, skip, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: documentSelect });
+    const total = data.length < take && (skip === 0 || data.length > 0)
+      ? skip + data.length
+      : await db.document.count({ where });
+    const folders = await db.documentFolder.findMany({ where: { clientId, archivedAt: null }, orderBy: { name:'asc' }, select: folderSelect });
     return NextResponse.json({ data, folders, total, take, skip }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) { if(error instanceof FileError)return NextResponse.json({error:error.code},{status:error.status});return apiError(error); }
 }
