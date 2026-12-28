@@ -22,6 +22,18 @@ const field=(value:string)=>value.replace(/[\[\]{}*<>\p{Cc}\u202a-\u202e\u2066-\
   .replace(/\s+/g,' ').trim();
 const shortDate=new Intl.DateTimeFormat('es-MX',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
 export const paymentLimit=12;
+// Keep the advisor's chosen register even if the provider switches between tú
+// and usted. Use local copy rather than charging for another generation.
+function opening(text:string,intent:DraftIntent,formal:boolean,ale:boolean){
+  const mismatch=formal?/\b(te|tu|tus|puedes|revisa|contigo|tienes)\b|tú/iu:
+    /\b(usted|le|su|sus|puede|revise|tiene)\b/iu;
+  if(!mismatch.test(text)&&!/[;¿?\d@]/.test(text))return field(text);
+  if(intent==='followup')return formal?'Le escribo para dar seguimiento a su póliza.':'Te escribo para saber cómo te ha ido con tu seguro.';
+  if(intent==='receipt')return formal?'Le comparto la información de pago para que revise los importes y vencimientos.':'Te comparto la información de pago para que revises los importes y vencimientos.';
+  if(formal)return 'Le comparto la carátula de su póliza. Por favor, revise que sus datos y la vigencia sean correctos.';
+  return ale?'Te comparto la carátula de tu póliza. Te recomiendo revisar tu nombre y las fechas de vigencia.':
+    'Te envío la carátula de tu póliza. Por favor, verifica que tus datos y la vigencia sean correctos.';
+}
 export function taskFor(days?:number){
   if(days===7)return 'Confirmar recepción y resolver dudas';
   if(days===30)return 'Revisar cómo usar el seguro';
@@ -50,7 +62,7 @@ export function deliveryLetter(actor:{email:string;name:string},info:LetterDetai
   const holder=field(info.client.name);
   const sections=[
     name?'Hola, '+name+'.':'Hola,',
-    field(intro),
+    opening(intro,intent,formal,broker?.short==='Ale'),
     ['**Póliza '+field(info.number)+' · '+field(info.insurer)+'**',
       !primary&&holder?'Cliente · '+holder:'',
       'Vigencia del '+formatDay(storedDay(info.startDate))+' al '+formatDay(storedDay(info.endDate)),

@@ -40,6 +40,18 @@ test('Pip uses verified account, recipient and scoped payments; no invented iden
   assert.equal(profileSchema.parse({...profile,payments:undefined}).payments,true);
 });
 
+test('Pip corrects a mismatched greeting without a second request',()=>{
+  const response='Le comparto la información de su póliza y recibo; le invito a revisar los datos de la carátula y las fechas del recibo.';
+  for(const broker of advisors){
+    const text=deliveryLetter(broker,policy,primary,'policy',[],response,profile);
+    assert.match(text,/carátula de tu póliza/);
+    assert.doesNotMatch(text,/Le comparto|su póliza|;/);
+    const formal=deliveryLetter(broker,policy,primary,'policy',[],'Te envío tu póliza.',{...profile,tone:'Formal'});
+    assert.match(formal,/su póliza/);
+    assert.doesNotMatch(formal,/tu póliza/);
+  }
+});
+
 test('Follow-up drafts reflect 7/30/90 days, respect tone and omit missing amounts',()=>{
   for(const [day,pattern] of [[7,/Pudo abrir/],[30,/a quién llamar/],[90,/Ha cambiado/]] as const){
     const result=deliveryLetter(advisors[0],{...policy,payments:[]},primary,'followup',[],'Mensaje',{...profile,tone:'Formal'},day);
