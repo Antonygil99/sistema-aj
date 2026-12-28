@@ -3,16 +3,18 @@ import { z } from 'zod';
 import { getDb } from '@/lib/db';
 import { getAreaDb } from '@/modules/areas/db';
 import { smartSearchWhere } from '@/modules/smart-search-server';
-import { followUps } from '@/modules/polizas/delivery';
+import { followUps, followUpSchedule } from '@/modules/polizas/delivery';
+import { advisors, deliveryLetter, paymentLimit, taskFor, type LetterDetails } from './delivery-letter';
+import { formatDay, storedDay } from '@/modules/email/notices';
 import { deliverableWhere } from '@/modules/documentos/delivery';
 import { isManagedKey } from '@/modules/documentos/file-policy';
 import { GmailError } from '@/modules/gmail/google';
 import { grant } from '@/modules/gmail/server';
 import { draftWithOpenAI } from '@/modules/gmail/reply-draft';
 import type { DraftIntent, ReplyDocument } from '@/modules/gmail/reply-options';
-import type { CaseRow, CaseDetails, Profile, QueueKind, QueuePage } from './crew';
+import type { CaseRow, CaseDetails, Profile, QueueKind, QueuePage, DemoResult } from './crew';
 import type { CrewActor } from './crew-server';
-import { budgetId } from './pilot-budget';
+import { actualMicro, budgetId } from './pilot-budget';
 
 function requireAccess(enabled:boolean){
   if(!enabled)throw new GmailError('CREW_FORBIDDEN',403);
@@ -52,10 +54,16 @@ export async function queue(actor:CrewActor,profile:Profile,kind:QueueKind,query
 }
 
 export async function caseDetails(actor:CrewActor,profile:Profile,caseId:string):Promise<CaseDetails>{
+  return (await loadCase(actor,profile,caseId,false)).info;
+}
+async function loadCase(actor:CrewActor,profile:Profile,caseId:string,forDraft:boolean){
   requireAccess(profile.policies);
   const db=getAreaDb(actor);
   const policy=await db.policy.findFirst({where:{...ownActive(actor),id:caseId},select:{...fields(actor,profile),
-    client:{select:{id:true,name:true,email:true,contacts:{select:{email:true}}}}}});
+    startDate:true,endDate:true,
+    payments:forDraft&&profile.payments?{where:{archivedAt:null,paidAt:null,status:{in:['PENDING','OVERDUE']}},
+      orderBy:[{dueDate:'asc'},{id:'asc'}],take:paymentLimit+1,select:{dueDate:true,amount:true,currency:true}}:false,
+    client:{select:{id:true,name:true,email:true,contacts:{select:{email:true,name:true}}}}}});
   if(!policy)throw new GmailError('CREW_CASE',404);
   const row=asRow(policy);
   const recipients=[...new Set([policy.client.email,...policy.client.contacts.map(c=>c.email)]
@@ -66,7 +74,10 @@ export async function caseDetails(actor:CrewActor,profile:Profile,caseId:string)
   const documents=files.flatMap<ReplyDocument>(doc=>isManagedKey(doc.storageKey)&&
     (doc.deliveryKind==='POLICY_COVER'||doc.deliveryKind==='PAYMENT_RECEIPT')?
       [{id:doc.id,name:doc.name,kind:doc.deliveryKind,clientId:row.clientId,clientName:row.client,policyId:row.id,policyNumber:row.number}]:[]);
-  return {...row,recipients,documents};
+  const letter:LetterDetails={client:policy.client,number:policy.number,insurer:policy.insurer,
+    startDate:policy.startDate,endDate:policy.endDate,
+    payments:(policy.payments??[]).map(p=>({...p,amount:p.amount.toFixed(2)}))};
+  return {info:{...row,recipients,documents},letter};
 }
 export function checkRecipient(info:CaseDetails,recipient:string){
   if(!info.recipients.includes(recipient.toLowerCase()))throw new GmailError('CREW_RECIPIENT',422);
@@ -82,21 +93,41 @@ export function selectedFiles(info:CaseDetails,profile:Profile,intent:DraftInten
 export function subjectFor(intent:DraftIntent){
   return {policy:'Entrega de tu póliza',followup:'Seguimiento de tu póliza',receipt:'Recibos de tu póliza'}[intent];
 }
-function safeName(text:string){
-  return text.replace(/[^\p{L}\p{M} .'-]/gu,'').trim().slice(0,75);
-}
 export async function prepareDelivery(actor:CrewActor,profile:Profile,signal:AbortSignal,
     input:{caseId:string;recipient:string;intent:DraftIntent;selected:string[]}){
-  const info=await caseDetails(actor,profile,input.caseId);
+  const {info,letter}=await loadCase(actor,profile,input.caseId,true);
   checkRecipient(info,input.recipient);
   const documents=selectedFiles(info,profile,input.intent,input.selected);
   const body=await draftWithOpenAI(input.intent,documents,signal,{userId:actor.id,purpose:'crew-'+input.intent},
     {tone:profile.tone,days:input.intent==='followup'?info.next?.days:undefined});
   const budget=await getDb().crewBudget.findUniqueOrThrow({where:{id:budgetId}});
-  const signature=safeName(actor.name);
-  const reference=info.number.replace(/[^0-9A-Za-z /.-]/g,'').slice(0,80);
   return {budget:budget.used,subject:subjectFor(input.intent),documents:info.documents,
-    text:['Hola,','**'+subjectFor(input.intent)+' '+reference+'**',body,signature?('Saludos,\n'+signature):'Saludos'].join('\n\n')};
+    text:deliveryLetter(actor,letter,input.recipient,input.intent,documents,body,profile,info.next?.days)};
+}
+
+// One metered introduction, two local previews for the administrator. No mailbox,
+// real policy, document IDs or delivery mutations are involved in this path.
+export async function demoDelivery(actor:CrewActor,profile:Profile,signal:AbortSignal):Promise<DemoResult>{
+  const start=new Date(today());
+  const after=(days:number)=>new Date(start.getTime()+days*86400000);
+  const recipient='ana@example.invalid';
+  const example={client:{name:'Ana Ejemplo',email:recipient,contacts:[]},insurer:'Seguros Ejemplo',number:'DEMO-001',
+    startDate:start,endDate:after(364),payments:[7,98,189,280].map(days=>({dueDate:after(days),amount:'1250.00',currency:'MXN'}))};
+  const base={policyId:'demo',policyNumber:example.number,clientId:'demo',clientName:example.client.name};
+  const docs:ReplyDocument[]=[
+    {...base,id:'demo-cover',kind:'POLICY_COVER',name:'Carátula de ejemplo.pdf'},
+    {...base,id:'demo-receipt',kind:'PAYMENT_RECEIPT',name:'Primer recibo de ejemplo.pdf'},
+  ];
+  let usage:DemoResult['usage'];
+  const intro=await draftWithOpenAI('policy',docs,signal,{userId:actor.id,purpose:'demo'},{
+    tone:profile.tone,onUsage:u=>{usage={input:u.input_tokens,output:u.output_tokens,cost:actualMicro(u)};},
+  });
+  const budget=await getDb().crewBudget.findUniqueOrThrow({where:{id:budgetId}});
+  const brokers=actor.role==='SUPERADMIN'?advisors:[actor];
+  return {budget:budget.used,usage,files:docs.map(d=>d.name),
+    versions:brokers.map(broker=>({broker:'short' in broker?broker.short:broker.name,subject:'Entrega de prueba · '+example.number,
+      text:deliveryLetter(broker,example,recipient,'policy',docs,intro,profile)})),
+    schedule:profile.followups?followUpSchedule(start).map(s=>({days:s.days,date:formatDay(storedDay(s.dueDate)),task:taskFor(s.days)})):[]};
 }
 export async function searchThreads(actor:CrewActor,profile:Profile,request:Request,caseId:string,recipient:string){
   requireAccess(profile.gmail);

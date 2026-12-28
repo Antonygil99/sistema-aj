@@ -1,5 +1,6 @@
 'use client';
 import { useState, useRef } from 'react';
+import type { DemoResult } from '@/agents/crew';
 import { FiArrowUp,FiArrowRight,FiArrowUpRight,FiChevronRight,FiPlus,FiSettings,FiClock,FiFileText,FiLock,FiRefreshCcw,FiPaperclip,FiCheck,FiSearch,FiMessageSquare } from 'react-icons/fi';
 import { agents,type AgentId } from '@/agents/catalog';
 import { pilot,names,costLabel,limitMicro,reserveMicro,planQuery,queueNames,type CrewState,type CaseDetails,type QueuePage,type QueueKind } from '@/agents/crew';
@@ -23,7 +24,30 @@ const problems:Record<string,string>={
   SESSION_REQUIRED:'Tu sesión cambió. Vuelve a abrir el módulo.',
 };
 const lineup=Object.keys(names) as AgentId[];
-type Turn={question:string;page?:QueuePage;demo?:string;message?:string};
+type Turn={question:string;page?:QueuePage;demo?:DemoResult;message?:string};
+function DemoPreview({demo}:{demo:DemoResult}){
+  const [index,setIndex]=useState(0);
+  const [versions,setVersions]=useState(demo.versions);
+  const current=versions[index];
+  return <article className="crew-sample">
+    <div className="crew-between"><b>{current.subject}</b><span className="crew-flag"><FiLock/> Sin envío</span></div>
+    <div className="crew-between">
+      <p>Ana Ejemplo · ana@example.invalid</p>
+      {versions.length>1&&<div className="crew-tabs" role="group" aria-label="Simular la firma del asesor">
+        {versions.map((v,i)=><button key={v.broker} type="button" aria-pressed={index===i} onClick={()=>setIndex(i)}>{v.broker}</button>)}
+      </div>}
+    </div>
+    <RichEmailEditor key={index} label={'Borrador de ejemplo · '+current.broker} value={current.text} buttons
+      onChange={text=>setVersions(old=>old.map((v,i)=>index===i?{...v,text}:v))}/>
+    <div className="crew-demo-files">{demo.files.map(name=><small key={name}><FiPaperclip/> {name}</small>)}</div>
+    {!!demo.schedule.length&&<div className="crew-demo-plan">
+      <b>Seguimientos si registraras la entrega hoy</b>
+      {demo.schedule.map(step=><div key={step.days}><strong>Día {step.days}</strong><span>{step.task}</span><small>{step.date}</small></div>)}
+    </div>}
+    <div className="crew-between"><small>Simulación sin envíos ni tareas reales.</small>
+      {demo.usage&&<small>{demo.usage.input+demo.usage.output} tokens · {costLabel(demo.usage.cost)}</small>}</div>
+  </article>;
+}
 export function CrewWorkspace({initial,userId,email,admin}:{initial:CrewState;userId:string;email:string;admin:boolean}){
   const [state,setState]=useState(initial);
   const [config,open]=useState<AgentId|'gallery'>();
@@ -35,7 +59,13 @@ export function CrewWorkspace({initial,userId,email,admin}:{initial:CrewState;us
   const toast=useToast();
   const active=state.profiles[pilot];
   const full=state.budget+reserveMicro>limitMicro;
-  const show=(value:Turn)=>{setTurns(old=>[...old.slice(-11),value]);requestAnimationFrame(()=>end.current?.scrollIntoView({block:'nearest'}));};
+  const show=(value:Turn)=>{
+    setTurns(old=>[...old.slice(-11),value]);
+    requestAnimationFrame(()=>{
+      if(value.demo)end.current?.previousElementSibling?.scrollIntoView({block:'start'});
+      else end.current?.scrollIntoView({block:'nearest'});
+    });
+  };
   const reset=()=>{setInfo(undefined);setTurns([]);setQuestion('');setError('');};
   const updateBudget=(value:number)=>setState(prev=>({...prev,budget:value}));
   async function request<T,>(url:string,body:object):Promise<T>{
@@ -64,8 +94,8 @@ export function CrewWorkspace({initial,userId,email,admin}:{initial:CrewState;us
     setInfo(undefined);setError('');setBusy(kind==='demo'?'Preparando un ejemplo con OpenAI…':'Consultando tus pólizas…');
     try{
       if(kind==='demo'){
-        const result=await call<{text:string;budget:number}>({action:'demo'});
-        updateBudget(result.budget);show({question:text,demo:result.text});
+        const result=await call<DemoResult>({action:'demo'});
+        updateBudget(result.budget);show({question:text,demo:result});
       }else{
         const plan=previous??(kind?{kind,query:''}:planQuery(text));
         const page=await call<QueuePage>({action:'queue',kind:plan.kind,query:plan.query.slice(0,100),offset:previous?previous.offset+5:0});
@@ -130,7 +160,7 @@ export function CrewWorkspace({initial,userId,email,admin}:{initial:CrewState;us
           <div className="crew-friends" aria-hidden="true">{lineup.slice(0,5).map(id=><CrewAvatar key={id} profile={state.profiles[id]} size={74}/>)}</div>
         </div>}
         {hasTurns&&<div className="crew-log" aria-label="Conversación" aria-live="polite">
-          {turns.map(({question:q,page,demo},index)=><section key={index+'-'+q}>
+          {turns.map(({question:q,page,demo},index)=><section key={demo?'demo-'+demo.budget:index+'-'+q}>
             <div className="crew-question">{q}</div>
             <div className="crew-speaker"><CrewAvatar profile={active} size={30}/><b>{active.name}</b>{page&&<small>{queueNames[page.kind]}{page.query&&' · '+page.query}</small>}</div>
             {page&&<>{!page.rows.length?<p>{page.query?'No encontré coincidencias en tus pólizas activas. Prueba con el número o un apellido.':'No tienes casos en esta lista.'}</p>:
@@ -141,13 +171,7 @@ export function CrewWorkspace({initial,userId,email,admin}:{initial:CrewState;us
               </div>)}</div>}
               {page.more&&<button type="button" className="crew-link" disabled={!!busy} onClick={()=>void ask('Ver más',page.kind,page)}>Ver más <FiArrowRight/></button>}
             </>}
-            {demo&&<div className="crew-sample">
-              <div className="crew-between"><b>Entrega de prueba · DEMO-001</b><span className="crew-flag">Sin envío</span></div>
-              <p>Ana Ejemplo · ana@example.invalid</p>
-              <RichEmailEditor label="Borrador de ejemplo" value={demo} buttons onChange={v=>setTurns(list=>list.map((item,i)=>i===index?{...item,demo:v}:item))}/>
-              <small><FiPaperclip/> Carátula simulada · PDF</small>
-              <p>Al registrar la entrega real en el CRM se programan los seguimientos a 7, 30 y 90 días.</p>
-            </div>}
+            {demo&&<DemoPreview demo={demo}/>}
           </section>)}
           {info&&<DeliveryReview key={info.id} call={call} info={info} state={state} close={()=>setInfo(undefined)} userId={userId} email={email} updateBudget={updateBudget}/>}
           <div ref={end}/>

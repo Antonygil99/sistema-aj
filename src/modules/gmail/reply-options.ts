@@ -11,3 +11,11 @@ export type DraftIntent = keyof typeof draftIntents;
 export type ReplyDocument = {
   id:string; name:string; kind:'POLICY_COVER'|'PAYMENT_RECEIPT'; policyId:string; policyNumber:string; clientName:string; clientId:string;
 };
+
+export function attachmentSummary(docs:ReplyDocument[]){
+  if(!docs.length)return '';
+  const covers=docs.filter(d=>d.kind==='POLICY_COVER').length;
+  const receipts=docs.length-covers;
+  const detail=[covers&&(covers===1?'1 carátula':covers+' carátulas'),receipts&&(receipts===1?'1 recibo':receipts+' recibos')].filter(Boolean).join(' y ');
+  return '**'+(docs.length===1?'Adjunto':'Adjuntos')+'** · '+detail;
+}

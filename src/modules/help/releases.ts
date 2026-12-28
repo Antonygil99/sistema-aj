@@ -12,6 +12,7 @@ export const releases: Release[] = [
     id:'2026-12-27-crew', date:'2026-12-27', title:'Tu equipo de agentes',
     summary:'Prueba el agente de entregas con un ejemplo o una póliza a tu cargo.',
     changes:[
+      {id:'pip-personal',title:'Correos de Pip con tu firma',body:'Revisa el destinatario, la vigencia, los pagos pendientes y los archivos antes de enviar. Prueba el ejemplo para ver los seguimientos de 7, 30 y 90 días sin contactar a nadie.',area:'Agentes',kind:'improvement',href:'/asistentes',minRole:'ADMIN'},
       {id:'crew-delivery',title:'Entregas y seguimientos por Gmail',body:'Consulta tus pendientes, selecciona los documentos revisados y prepara un correo nuevo o una respuesta en Gmail. Revisa y confirma cada envío. El piloto comparte un presupuesto de US$1.',area:'Agentes',kind:'feature',href:'/asistentes',minRole:'ADMIN'},
       {id:'crew-settings',title:'Personaliza tu equipo',body:'Elige nombre, avatar, tono y accesos por agente. Puedes preparar cuentas de aseguradoras. Los portales y los demás agentes del equipo siguen desactivados.',area:'Agentes',kind:'improvement',href:'/asistentes',minRole:'ADMIN'},
     ],

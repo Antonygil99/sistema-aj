@@ -47,6 +47,8 @@ export function DeliveryReview({info,call,userId,email,state,close,updateBudget}
       <button type="button" key={kind} aria-pressed={intent===kind} disabled={busy||(kind==='followup'?!p.followups:!p.documents)}
         onClick={()=>{if(intent===kind)return;setIntent(kind);setError('');select(kind==='policy'&&covers.length===1?[covers[0].id]:[]);}}>{draftIntents[kind]}</button>)}</div>
     {info.next&&<p>Próximo seguimiento de {info.next.days} días · {info.next.date}</p>}
+    {p.followups&&<a className="crew-link" href={'/crm/entregas?open='+encodeURIComponent(info.id)}>
+      {info.delivered?'Ver seguimientos de 7, 30 y 90 días':'Registrar entrega y programar seguimientos'} <FiArrowUpRight/></a>}
     {!info.recipients.length?<p className="crew-note">Falta un correo del cliente o contacto. <a className="crew-link" href={'/crm/clientes/'+encodeURIComponent(info.clientId)}>Abrir expediente <FiArrowUpRight/></a></p>:
       <label>Para<select disabled={busy} value={recipient} onChange={e=>{setRecipient(e.target.value);setThreads(undefined);choose(undefined);}}>{info.recipients.map(address=><option key={address}>{address}</option>)}</select></label>}
     {recipient&&canSend&&<div className="crew-thread">

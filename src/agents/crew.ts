@@ -14,7 +14,7 @@ export const profileSchema = z.strictObject({
   name:z.string().trim().min(1).max(32).regex(/^[^\u0000-\u001f<>]+$/),
   shape:z.int().min(0).max(4), color:z.int().min(0).max(palette.length-1),
   tone:z.enum(['Cercano','Formal','Breve']), added:z.boolean(),
-  policies:z.boolean(), documents:z.boolean(), gmail:z.boolean(), followups:z.boolean(),
+  policies:z.boolean(), documents:z.boolean(), gmail:z.boolean(), followups:z.boolean(), payments:z.boolean().default(true),
 });
 export type Profile = z.infer<typeof profileSchema>;
 export function profileFor(id:AgentId,value?:unknown):Profile {
@@ -22,7 +22,7 @@ export function profileFor(id:AgentId,value?:unknown):Profile {
   if (parsed.success) return parsed.data;
   const i=Object.keys(names).indexOf(id);
   return {name:names[id],shape:[0,4,2,3,1][i%5],color:[0,4,2,3,1,5,6,7][i],tone:'Cercano',
-    added:id===pilot,policies:id===pilot,documents:id===pilot,gmail:id===pilot,followups:id===pilot};
+    added:id===pilot,policies:id===pilot,documents:id===pilot,gmail:id===pilot,followups:id===pilot,payments:id===pilot};
 }
 export type AccountInfo={id:string;agent:string;label:string;insurerId:string};
 export type CrewState={
@@ -34,6 +34,12 @@ export type CaseRow = {
   next?:{days:number; date:string; overdue:boolean};
 };
 export type CaseDetails = CaseRow & {documents:ReplyDocument[]; recipients:string[]};
+export type DemoResult = {
+  budget:number; usage?:{input:number;output:number;cost:number};
+  versions:{broker:string;subject:string;text:string}[];
+  schedule:{days:number;date:string;task:string}[];
+  files:string[];
+};
 export type ThreadOption={id:string;subject:string;date:number};
 export type PilotMail = {
   caseId:string; recipient:string; intent:DraftIntent; subject:string; text:string;

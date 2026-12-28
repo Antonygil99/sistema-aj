@@ -41,7 +41,7 @@ export function CrewConfig({id,state,close,configure}:Actions&{id:AgentId}){
     e.preventDefault();
     void update({action:'account',agent:id,...Object.fromEntries(new FormData(e.currentTarget))});
   }
-  function toggle(key:'policies'|'documents'|'followups'|'gmail',name:string,hint:string){
+  function toggle(key:'policies'|'documents'|'followups'|'gmail'|'payments',name:string,hint:string){
     return <label className="crew-switch"><span><b>{name}</b><small>{hint}</small></span>
       <input type="checkbox" role="switch" checked={p[key]} disabled={busy} onChange={e=>patch({[key]:e.target.checked})}/></label>;
   }
@@ -78,6 +78,7 @@ export function CrewConfig({id,state,close,configure}:Actions&{id:AgentId}){
         {tab===3&&<>
           <h3>Acceso en AJ</h3>
           {toggle('policies','Mis pólizas','Solo las asignadas a tu cuenta.')}
+          {active&&toggle('payments','Calendario de pagos','Incluye vencimientos e importes pendientes solo en correos al titular.')}
           {toggle('documents','Documentos','Carátulas y recibos revisados.')}
           {toggle('gmail','Mi Gmail','Buscar hilos y revisar el correo antes de enviarlo.')}
           <h3>Cuentas de aseguradoras</h3>

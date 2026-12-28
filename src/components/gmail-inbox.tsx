@@ -8,7 +8,7 @@ import { Modal } from './ui/modal';
 import { GmailBrandIcon } from './brand-icons';
 import { RichEmailEditor } from './rich-email-editor';
 import { inlineImageIds,inlineImageToken,removeInlineImage,safeEmailLink } from '@/modules/email/rich-text';
-import { draftIntents,localAttachmentBytes,maxReplyFiles,replyFileTypes,type DraftIntent,type ReplyDocument } from '@/modules/gmail/reply-options';
+import { attachmentSummary,draftIntents,localAttachmentBytes,maxReplyFiles,replyFileTypes,type DraftIntent,type ReplyDocument } from '@/modules/gmail/reply-options';
 
 type Props = { userId:string; email:string; connected:boolean; canSend:boolean; result?:string };
 const errors: Record<string,string> = {
@@ -139,10 +139,13 @@ export function ReplyActions({letter,email,userId,canSend,enableSend,busy,pilotM
     changed();
   }
   function chooseDocument(document:ReplyDocument) {
-    if (documentIds.includes(document.id)) setDocumentIds(ids=>ids.filter(id=>id!==document.id));
-    else {
-      if (files.length+documentIds.length>=maxReplyFiles) {setError('GMAIL_FILE_COUNT');return;}
-      setDocumentIds(ids=>[...ids,document.id]);
+    const remove=documentIds.includes(document.id);
+    if (!remove&&files.length+documentIds.length>=maxReplyFiles) {setError('GMAIL_FILE_COUNT');return;}
+    const next=remove?documentIds.filter(id=>id!==document.id):[...documentIds,document.id];
+    setDocumentIds(next);
+    if(pilotMail&&selectedDocuments.length){
+      const summary=attachmentSummary(pilotMail.documents.filter(doc=>next.includes(doc.id)));
+      setDraft(current=>current.replace(attachmentSummary(selectedDocuments),summary));
     }
     setVerified(false);
     changed();
