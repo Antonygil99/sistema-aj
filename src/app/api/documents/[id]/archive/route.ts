@@ -13,9 +13,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const id = z.string().min(1).max(100).parse((await params).id);
     const { archived } = z.object({ archived: z.boolean() }).strict().parse(await request.json());
     const db = getAreaDb(auth.actor);
-    const result = await db.document.updateMany({ where: { id, archivedAt: archived ? null : { not: null } }, data: { archivedAt: archived ? new Date() : null } });
     const doc = await db.document.findUnique({ where: { id }, select: { id: true, name: true } });
     if (!doc) return NextResponse.json({ error: 'DOCUMENT_NOT_FOUND' }, { status: 404 });
+    const result = await db.document.updateMany({ where: { id, archivedAt: archived ? null : { not: null } }, data: { archivedAt: archived ? new Date() : null } });
     if (!result.count) return NextResponse.json({ error: 'ALREADY_IN_STATE' }, { status: 409 });
     await recordEvent(auth.actor, archived ? 'archived' : 'restored', 'documentos', id, doc.name);
     return NextResponse.json({ ok: true }, { headers: { 'Cache-Control': 'no-store' } });

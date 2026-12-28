@@ -13,7 +13,7 @@ export async function policyFinance(id: string) {
   const db = (await getRequestDb());
   const policy = await db.policy.findUnique({ where: { id }, include: { _count:{select:{payments:true}}, payments: { where: { archivedAt: null }, orderBy: [{ dueDate: 'asc' }, { id: 'asc' }], include: { evidenceDriveLink: {select:{id:true,name:true}}, evidenceDocument: { select: { id: true, name: true, archivedAt: true } } } }, previousPolicy: { select: { id: true, number: true, startDate: true, endDate: true } }, nextPolicy: { select: { id: true, number: true, startDate: true, endDate: true } } } });
   if (!policy) throw new ResourceError('RECORD_NOT_FOUND',404);
-  const evidence = await db.document.findMany({ where: { archivedAt: null, OR: [{ policyId: id }, { clientId: policy.clientId, policyId: null, claimId: null }] }, select: { id: true, name: true }, orderBy: { createdAt: 'desc' }, take: 200 });
+  const evidence = await db.document.findMany({ where: { archivedAt: null, restrictedToSuperadmin: false, OR: [{ policyId: id }, { clientId: policy.clientId, policyId: null, claimId: null }] }, select: { id: true, name: true }, orderBy: { createdAt: 'desc' }, take: 200 });
   return { policy, evidence, hasPaymentHistory:policy._count.payments>0, scheduleVersion:scheduleVersion(policy.payments), today: mexicoDay(new Date()) };
 }
 // The entire reviewed draft is applied atomically. Confirmed receipts and their evidence never get replaced.
@@ -89,7 +89,7 @@ export async function confirmPayment(id: string, input: unknown, actor: Actor, h
     }
     if (documentId) {
       const document = await tx.document.findUnique({ where: { id: documentId } });
-      const sameScope = document && !document.archivedAt && (document.policyId === payment.policyId || (document.clientId === payment.policy.clientId && !document.policyId && !document.claimId));
+      const sameScope = document && !document.archivedAt && !document.restrictedToSuperadmin && (document.policyId === payment.policyId || (document.clientId === payment.policy.clientId && !document.policyId && !document.claimId));
       if (!sameScope) throw new ResourceError('FINANCE_EVIDENCE_SCOPE',422);
     }
     const saved = await tx.payment.updateMany({

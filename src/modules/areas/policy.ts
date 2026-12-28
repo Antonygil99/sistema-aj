@@ -18,7 +18,7 @@ export function areaWhere(module:string,actor?:AreaActor):Record<string,unknown>
   if(['prospectos','polizas','cotizaciones'].includes(module))return {line};
   if(['pagos','renovaciones','siniestros'].includes(module))return {policy:{line}};
   if(module==='actividades')return {OR:[{policy:{line}},{prospect:{line}},{claim:{policy:{line}}},{policyId:null,prospectId:null,claimId:null,ownerEmail:actor?.email??'__no_identity__'}]};
-  if(module==='documentos')return {OR:[{policy:{line}},{claim:{policy:{line}}},{policyId:null,claimId:null}]};
+  if(module==='documentos')return {restrictedToSuperadmin:false,OR:[{policy:{line}},{claim:{policy:{line}}},{policyId:null,claimId:null}]};
   return {};
 }
 export function scopedWhere(module:string,where:object,actor?:AreaActor) { const area=areaWhere(module,actor);return Object.keys(area).length?{AND:[where,area]}:where; }

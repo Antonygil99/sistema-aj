@@ -12,9 +12,10 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   const auth = await authenticate(request); if (auth.denied) return auth.denied;
   try {
     const id = z.string().min(1).max(100).parse((await context.params).id);
-    const url = await getDocumentFiles().download(id);
     const document = await getAreaDb(auth.actor).document.findUnique({ where: { id }, select: { name: true } });
-    await recordEvent(auth.actor, 'downloaded', 'documentos', id, document?.name ?? 'Archivo');
+    if (!document) throw new FileError('DOCUMENT_NOT_FOUND', 404);
+    const url = await getDocumentFiles().download(id);
+    await recordEvent(auth.actor, 'downloaded', 'documentos', id, document.name);
     return new NextResponse(null, { status: 303, headers: { Location: url, 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' } });
   } catch (error) {
     if (error instanceof FileError) return NextResponse.json({ error: error.code }, { status: error.status, headers: { 'Cache-Control': 'no-store' } });

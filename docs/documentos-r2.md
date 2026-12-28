@@ -78,6 +78,18 @@ Si falta alguna variable o el formato es inválido, la pantalla muestra la bibli
 
 ## Pruebas
 
+### Importación desde Google Drive
+
+Usa una copia descargada de Drive con una carpeta por cliente. Para preparar el inventario, ejecuta el importador desde el repositorio con la conexión habitual del CRM. El comando lista propuestas y motivos de revisión sin copiar archivos.
+
+```powershell
+node --conditions=react-server --import tsx scripts/import-drive-documents.ts --source 'C:\ruta\expedientes' --report 'C:\ruta\privada\inventario-01.json'
+```
+
+El reporte contiene nombres e identificadores de expedientes. Guárdalo en una carpeta local privada. Si Drive entrega varios archivos ZIP, pasa un `--source` por cada carpeta extraída. Para copiar un lote con coincidencias verificadas, usa `--apply --limit 10` con un nuevo nombre de reporte y las variables privadas del R2. Antes de cargar los documentos del cliente, verifica que la migración y el código de permisos estén activos en producción.
+
+Identificación y otros documentos vinculados solo al cliente quedan disponibles para el superadministrador. Pólizas, pagos y siniestros requieren una referencia inequívoca del expediente. El importador conserva la ruta de origen en auditoría, detecta copias repetidas y deja cada archivo como interno hasta que una persona lo revise.
+
 `tests/documents.test.ts` cubre:
 
 - el rechazo de tipos y contenidos falsificados

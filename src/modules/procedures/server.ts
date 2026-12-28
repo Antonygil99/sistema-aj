@@ -51,7 +51,7 @@ export async function clientProcedures(clientId:string,actor:Actor){
   const rows=await db.insuranceProcedure.findMany({where:{clientId,...active,...scope(actor)},select:{id:true,revision:true,status:true,data:true,policy:{select:{number:true}},followUpDate:true,updatedAt:true},orderBy:{updatedAt:'desc'},take:50});
   // Scope approved administrative data to an actual responsible human, not merely a guessed client ID.
   if(actor.role!=='SUPERADMIN'&&!policies.length&&!rows.length)fail('FORBIDDEN',403);
-  const documents=await db.document.findMany({where:{clientId,archivedAt:null,claimId:null,OR:[{policyId:null},{policyId:{in:policies.map(p=>p.id)}}]},select:{id:true,name:true,policyId:true},orderBy:{createdAt:'desc'},take:200});
+  const documents=await db.document.findMany({where:{clientId,archivedAt:null,restrictedToSuperadmin:false,claimId:null,OR:[{policyId:null},{policyId:{in:policies.map(p=>p.id)}}]},select:{id:true,name:true,policyId:true},orderBy:{createdAt:'desc'},take:200});
   return {client:{id:client.id,name:client.name},approvedProfile:client.intake?.approvedAnswers??null,approvedAt:client.intake?.approvedAt??null,policies,rows,documents};
 }
 export async function procedureQueue(actor:Actor){human(actor);return (await getRequestDb()).insuranceProcedure.findMany({where:{...active,...scope(actor)},select:{id:true,revision:true,status:true,data:true,followUpDate:true,updatedAt:true,client:{select:{id:true,name:true}},policy:{select:{number:true}}},orderBy:[{followUpDate:'asc'},{updatedAt:'desc'}],take:100});}
@@ -89,7 +89,7 @@ export async function addProcedureAttachment(id:string,input:unknown,actor:Actor
   return (await getRequestDb()).$transaction(async tx=>{
     const row=await locked(tx,id,data.expectedRevision,actor);if(['COMPLETED','CANCELLED'].includes(row.status))fail('PROCEDURE_STATE',409);
     const doc=await tx.document.findUnique({where:{id:data.documentId}});
-    if(!doc||doc.archivedAt||doc.clientId!==row.clientId||doc.claimId||(doc.policyId&&doc.policyId!==row.policyId))fail('PROCEDURE_EVIDENCE_SCOPE');
+    if(!doc||doc.archivedAt||doc.restrictedToSuperadmin||doc.clientId!==row.clientId||doc.claimId||(doc.policyId&&doc.policyId!==row.policyId))fail('PROCEDURE_EVIDENCE_SCOPE');
     await tx.procedureAttachment.updateMany({where:{procedureId:id,kind:data.kind},data:{active:false}});
     await tx.procedureAttachment.upsert({where:{procedureId_kind_documentId:{procedureId:id,kind:data.kind,documentId:doc.id}},create:{procedureId:id,kind:data.kind,documentId:doc.id},update:{active:true}});
     await tx.insuranceProcedure.update({where:{id},data:{revision:{increment:1}}});await snapshot(tx,id,actor);return {saved:true};

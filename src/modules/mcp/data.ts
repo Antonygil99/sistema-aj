@@ -24,7 +24,7 @@ const selectFor=(module:McpModule)=>Object.fromEntries(['id',...fields[module],'
 export const listInput=z.object({module:z.enum(Object.keys(models) as [McpModule,...McpModule[]]),query:z.string().trim().max(100).default(''),take:z.number().int().min(1).max(25).default(12),skip:z.number().int().min(0).max(10000).default(0),archived:z.boolean().default(false),clientId:z.string().min(1).max(100).optional()}).strict();
 export async function listRecords(actor:McpActor,input:z.input<typeof listInput>) {
   const query=listInput.parse(input),resource=query.module;checkPermission(actor.role,actor.scopes,'read',resource);
-  const where=scopedWhere(resource,{archivedAt:query.archived?{not:null}:null,...await smartSearchWhere(resource,query.query),...(query.clientId?(fields[resource].includes('clientId')?{clientId:query.clientId}:{AND:[{id:query.clientId}]}):{})},actor);
+  const where=scopedWhere(resource,{archivedAt:query.archived?{not:null}:null,...await smartSearchWhere(resource,query.query),...(query.clientId?(fields[resource].includes('clientId')?{clientId:query.clientId}:{AND:[{id:query.clientId}]}):{}),...(resource==='documentos'?{restrictedToSuperadmin:false}:{})},actor);
   const db=delegate(getDb(),resource);
   const [rows,total]=await Promise.all([db.findMany({where,select:selectFor(resource),orderBy:[{updatedAt:'desc'},{id:'asc'}],skip:query.skip,take:query.take}),db.count({where})]);
   return {module:resource,rows:jsonData(rows),total,skip:query.skip,take:query.take};
@@ -32,7 +32,7 @@ export async function listRecords(actor:McpActor,input:z.input<typeof listInput>
 export async function recordDetail(actor:McpActor,module:McpModule,id:string) {
   checkPermission(actor.role,actor.scopes,'read',module);
   await assertRecordArea(getDb(),module,id,actor);
-  const row=await delegate(getDb(),module).findUnique({where:{id},select:selectFor(module)});
+  const row=await delegate(getDb(),module).findUnique({where:{id,...(module==='documentos'?{restrictedToSuperadmin:false}:{})},select:selectFor(module)});
   if(!row)throw new McpError('RECORD_NOT_FOUND',404);
   if(module!=='clientes')return {module,rows:[jsonData(row)],total:1};
   const db=getDb();
@@ -69,7 +69,7 @@ export async function proposeChange(actor:McpActor,input:{module:McpModule;opera
   if(!['create','upload'].includes(input.operation)) {
     if(!input.recordId||!input.expectedUpdatedAt)throw new McpError('VERSION_REQUIRED');
     version=z.iso.datetime({offset:true}).transform(v=>new Date(v)).parse(input.expectedUpdatedAt);
-    const row=await delegate(db,input.module).findUnique({where:{id:input.recordId}});
+    const row=await delegate(db,input.module).findUnique({where:{id:input.recordId,...(input.module==='documentos'?{restrictedToSuperadmin:false}:{})}});
     if(!row)throw new McpError('RECORD_NOT_FOUND',404);
     if(row.updatedAt.getTime()!==version.getTime())throw new McpError('RECORD_CHANGED',409);
     if(input.operation==='update'&&!['documentos','carpetas'].includes(input.module)) {

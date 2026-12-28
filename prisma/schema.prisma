@@ -299,6 +299,7 @@ model Claim {
   @@index([policyId, status])
 }
 model Document {
+  restrictedToSuperadmin Boolean @default(false)
   deliveryKind String @default("INTERNAL")
   deliveryReviewed Boolean @default(false)
   deliveryReviewedBy String?

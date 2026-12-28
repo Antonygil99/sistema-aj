@@ -101,4 +101,4 @@ export function createCrmMcp(actor:McpActor) {
   server.server.setRequestHandler('tools/list',()=>({tools:descriptors}));
   return server;
 }
-async function proposalForFile(id:string){const row=await getDb().document.findFirst({where:{id,archivedAt:null},select:{id:true,name:true}});if(!row)throw new McpError('DOCUMENT_NOT_FOUND',404);return row;}
+async function proposalForFile(id:string){const row=await getDb().document.findFirst({where:{id,archivedAt:null,restrictedToSuperadmin:false},select:{id:true,name:true}});if(!row)throw new McpError('DOCUMENT_NOT_FOUND',404);return row;}

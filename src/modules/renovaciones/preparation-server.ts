@@ -9,7 +9,7 @@ import {ResourceError} from '@/modules/resources/rules';
 export async function renewalPreparation(policyId:string,actor?:Actor,headers?:Headers){
   const db=(await getRequestDb()),policy=await db.policy.findFirst({where:{id:policyId,archivedAt:null,client:{archivedAt:null}},select:{id:true,number:true,premium:true,currency:true,startDate:true,endDate:true,clientId:true,ownerEmail:true,updatedAt:true}});
   if(!policy)throw new ResourceError('RECORD_NOT_FOUND',404);
-  const [draft,documents,history]=await Promise.all([db.renewalPreparation.findUnique({where:{policyId}}),db.document.findMany({where:{archivedAt:null,OR:[{policyId},{clientId:policy.clientId,policyId:null,claimId:null}]},select:{id:true,name:true},take:200,orderBy:{createdAt:'desc'}}),db.crmEvent.findMany({where:{module:'renovaciones',recordId:policyId},select:{id:true,label:true,actorName:true,createdAt:true,details:true},take:30,orderBy:{createdAt:'desc'}})]);
+  const [draft,documents,history]=await Promise.all([db.renewalPreparation.findUnique({where:{policyId}}),db.document.findMany({where:{archivedAt:null,restrictedToSuperadmin:false,OR:[{policyId},{clientId:policy.clientId,policyId:null,claimId:null}]},select:{id:true,name:true},take:200,orderBy:{createdAt:'desc'}}),db.crmEvent.findMany({where:{module:'renovaciones',recordId:policyId},select:{id:true,label:true,actorName:true,createdAt:true,details:true},take:30,orderBy:{createdAt:'desc'}})]);
   let driveDocuments:Awaited<ReturnType<typeof driveEvidenceOptions>>=[],driveMessage='';
   if(actor&&headers)try{driveDocuments=await driveEvidenceOptions(policy.clientId,actor,headers);}catch{driveMessage='No se pudieron verificar las referencias de Drive. Puedes continuar con R2 o renovar la conexión de Google.';}
   return {policy,draft,documents:[...documents,...driveDocuments],history,driveMessage};
@@ -32,7 +32,7 @@ export async function saveRenewalPreparation(policyId:string,input:unknown,actor
     for(const id of [d.oldDocumentId,d.newDocumentId].filter(Boolean)){
       if(id.startsWith('drive:')){await tx.$queryRaw`SELECT id FROM "ClientDriveLink" WHERE id=${id.slice(6)} FOR SHARE`;const verified=driveSources.get(id);if(!verified||sourcePolicy?.clientId!==policy.clientId||!await tx.driveConnection.findFirst({where:{userId:actor.id!,enabled:true,folderId:verified.rootFolderId,updatedAt:verified.connectionUpdatedAt}})||!await tx.clientDriveLink.findFirst({where:{id:verified.linkId,clientId:policy.clientId,fileId:verified.fileId,rootFolderId:verified.rootFolderId}}))throw new ResourceError('FINANCE_EVIDENCE_SCOPE',422);continue;}
 
-      const doc=await tx.document.findFirst({where:{id,archivedAt:null,OR:[{policyId},{clientId:policy.clientId,policyId:null,claimId:null}]}});
+      const doc=await tx.document.findFirst({where:{id,archivedAt:null,restrictedToSuperadmin:false,OR:[{policyId},{clientId:policy.clientId,policyId:null,claimId:null}]}});
       if(!doc)throw new ResourceError('FINANCE_EVIDENCE_SCOPE',422);
     }
     if(!canTransitionPreparation(existing?.status??'PREPARING',d.status))throw new ResourceError('RENEWAL_STAGE_INVALID',409);
