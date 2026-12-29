@@ -13,6 +13,8 @@ import { RichEmailEditor } from './rich-email-editor';
 import { useToast } from './ui/toast';
 
 const problems:Record<string,string>={
+  CREW_PORTAL_CREDENTIALS:'Vuelve a escribir el usuario y la contraseña al cambiar el portal o la aseguradora.',
+  CREW_PORTAL_CHANGED:'La conexión cambió. Vuelve a abrir su configuración.',
   CREW_LIMIT:'El saldo de la prueba ya no cubre otro borrador. Puedes seguir consultando tus entregas.',
   CREW_FORBIDDEN:'Revisa los permisos en Ajustes del agente.',
   CREW_INVALID:'Revisa los campos e intenta de nuevo.',

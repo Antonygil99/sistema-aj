@@ -6,6 +6,7 @@ import { palette, pilot, quoteIntake, type CrewState, type Profile } from '@/age
 import { CrewAvatar } from './crew-avatar';
 import { Modal } from './ui/modal';
 import { useConfirm } from './ui/confirm';
+import { CleoPortals } from './cleo-portals';
 
 const tabs=['Perfil','Apariencia','Habilidades','Accesos'];
 const labels=['Azul','Lila','Ámbar','Menta','Coral','Rosa','Índigo','Turquesa'];
@@ -81,7 +82,10 @@ export function CrewConfig({id,state,close,configure}:Actions&{id:AgentId}){
         </>}
         {tab===3&&<>
           <h3>Acceso en AJ</h3>
-          {isQuoteIntake ? toggle('gmail','Mi Gmail','Analizar un correo abierto cuando tú lo pidas.') : <>
+          {isQuoteIntake ? <>
+            {toggle('gmail','Mi Gmail','Analizar un correo abierto cuando tú lo pidas.')}
+            {p.added&&<CleoPortals state={state} configure={configure}/>}
+          </> : <>
           {toggle('policies','Mis pólizas','Solo las asignadas a tu cuenta.')}
           {active&&toggle('payments','Calendario de pagos','Incluye vencimientos e importes pendientes solo en correos al titular.')}
           {toggle('documents','Documentos','Carátulas y recibos revisados.')}

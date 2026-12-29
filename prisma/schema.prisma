@@ -109,6 +109,7 @@ model Prospect {
   quotes    Quote[]
   activities Activity[]
   gmailSource ProspectGmailSource?
+  cleoQuoteAttempts CleoQuoteAttempt[]
   archivedAt DateTime?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -619,6 +620,7 @@ model AuthUser {
   gmailConnection GmailConnection?
   gmailReplyAttempts GmailReplyAttempt[]
   prospectGmailSources ProspectGmailSource[]
+  cleoQuoteAttempts CleoQuoteAttempt[]
   calendarMeetings CalendarMeeting[]
 }
 // Mail IDs stay private to the mailbox that originated the prospect.
@@ -1189,8 +1191,37 @@ model CrewAccount {
   agent String
   insurerId String
   label String
-  sealed String
+  sealed String?
+  portalUrl String?
+  portalLine ProductLine?
   @@index([userId, agent])
+}
+
+model CleoQuoteAttempt {
+  id String @id @db.Uuid
+  prospectId String
+  prospect Prospect @relation(fields:[prospectId],references:[id],onDelete:Restrict)
+  userId String
+  user AuthUser @relation(fields:[userId],references:[id],onDelete:Restrict)
+  accountId String
+  insurerName String
+  portalLabel String
+  portalHost String
+  hadCredentials Boolean
+  createdAt DateTime @default(now())
+  files CleoQuoteFile[]
+  @@index([prospectId, createdAt])
+}
+
+model CleoQuoteFile {
+  id String @id @db.Uuid
+  attemptId String @db.Uuid
+  attempt CleoQuoteAttempt @relation(fields:[attemptId],references:[id],onDelete:Restrict)
+  name String
+  storageKey String @unique
+  digest String
+  createdAt DateTime @default(now())
+  @@unique([attemptId, digest])
 }
 
 // Integer microdollars. One non-renewing balance across brokers and requests.

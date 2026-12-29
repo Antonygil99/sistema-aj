@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { requireUser } from '@/lib/session';
-import { hasRole } from '@/lib/access-policy';
+import { hasRole, normalizeEmail } from '@/lib/access-policy';
+import { pilotAllowed } from '@/agents/crew-server';
 import { getAreaDb } from '@/modules/areas/db';
 import { coverageState, frequencies } from '@/modules/clientes/dossier-policy';
 import { mexicoDay } from '@/modules/email/notices';
@@ -35,9 +36,13 @@ export default async function Dossier({ params }: { params: Promise<{ id: string
   });
   if (!client) notFound();
   await recordPageView(user, 'expedientes', client.id, client.name);
-  const [contacts, emails, folders] = await Promise.all([
+  const [contacts, emails, folders, cleoProspects] = await Promise.all([
     listContacts(id), emailHistory(id),
     db.documentFolder.findMany({ where: { clientId: id, archivedAt: null }, orderBy: { name: 'asc' }, select: folderSelect }),
+    pilotAllowed(user) ? db.prospect.findMany({
+      where:{ownerEmail:normalizeEmail(user.email),OR:[{clientId:id},{convertedClientId:id}]},
+      select:{id:true,line:true,_count:{select:{cleoQuoteAttempts:true}}},orderBy:{createdAt:'desc'},take:8,
+    }) : [],
   ]);
   const today = mexicoDay(new Date());
   const canEdit = hasRole(user.role, 'ADMIN') && !client.archivedAt;
@@ -59,6 +64,7 @@ export default async function Dossier({ params }: { params: Promise<{ id: string
     today={today} policies={policies} contacts={contacts} emails={emails} sender={user.name}
     activities={client.activities.map(a => ({ ...a, dueDate: a.dueDate ? day(a.dueDate) : null }))}
     initialFolders={folders.map(f => ({ ...f, updatedAt: f.updatedAt.toISOString() }))}
+    cleoProspects={cleoProspects.map(row=>({id:row.id,line:row.line,attempts:row._count.cleoQuoteAttempts}))}
     storage={{ configured: storage.configured, message: canEdit ? storage.message : undefined }}
     canEdit={canEdit} canDelete={canEdit && user.role === 'SUPERADMIN'}/>;
 }

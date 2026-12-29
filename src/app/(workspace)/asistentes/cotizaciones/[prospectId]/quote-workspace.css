@@ -1,0 +1,18 @@
+.cleo-quote-page{display:grid;gap:20px;max-width:960px;margin:0 auto;padding:clamp(12px,3vw,36px);min-width:0}
+.cleo-quote-page>:first-child{justify-self:start}
+.cleo-quote-page :is(h1,h2,h3,p){margin:0}
+.cleo-quote-page h1{font-size:clamp(24px,4vw,32px);letter-spacing:-.025em}
+.cleo-quote-page h2{font-size:17px}
+.cleo-quote-page h3{font-size:14px}
+.cleo-quote-page p,.cleo-quote-page time{color:var(--c-61676b);font-size:13px}
+.cleo-quote-page section{display:grid;gap:14px;padding:clamp(14px,2vw,22px);background:var(--c-ffffff);border:1px solid var(--c-eceeef);border-radius:14px}
+.cleo-quote-form{display:flex;align-items:end;flex-wrap:wrap;gap:10px}
+.cleo-quote-form label{flex:1;min-width:min(230px,100%);max-width:460px}
+.cleo-quote-attempts{display:grid;gap:10px}
+.cleo-quote-attempt{display:grid;gap:10px;padding:14px;border:1px solid var(--c-eceeef);border-radius:12px;overflow-wrap:anywhere}
+.cleo-quote-attempt header,.cleo-quote-source,.cleo-quote-attempt li{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.cleo-quote-source{justify-content:flex-start;font-size:13px}
+.cleo-quote-attempt header>span{font-size:12px;padding:4px 8px;border-radius:99px;background:var(--c-f6f7f8)}
+.cleo-quote-attempt ul{list-style:none;padding:0;margin:0;display:grid;gap:6px}
+.cleo-quote-attempt>.text-button{justify-self:start}
+.cleo-quote-next{display:flex;align-items:center;flex-wrap:wrap;gap:8px}

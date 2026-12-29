@@ -17,6 +17,7 @@ import { reachableFolders } from '@/modules/documentos/folder-view';
 import { useToast } from './ui/toast';
 import { apiFetch } from './ui/client-api';
 import { Modal } from './ui/modal';
+import { businessLineLabels, type BusinessLine } from '@/modules/areas/policy';
 
 const loading = () => <p role="status" className="cx-empty">Cargando…</p>;
 const Files = dynamic(() => import('./document-library').then(m => m.DocumentLibrary), { loading });
@@ -38,6 +39,7 @@ type Props = {
   today:string; policies:Policy[]; contacts:ContactRow[]; emails:EmailHistoryItem[]; sender:string;
   activities:{ id:string; title:string; status:string; dueDate:string|null }[];
   initialFolders:FolderRow[]; storage:{ configured:boolean; message?:string }; canEdit:boolean; canDelete:boolean;
+  cleoProspects?:{id:string;line:BusinessLine;attempts:number}[];
 };
 const folderUrl = (id:string|null) => id ? 'carpeta-' + encodeURIComponent(id) : 'documentos';
 const policyUrl = (p:Policy) => 'poliza-' + encodeURIComponent(p.id);
@@ -275,6 +277,13 @@ export function ClientExplorer(props: Props) {
           <div className="cx-folders">{sections.slice(0,5).map(entry=><button key={entry.id} onClick={()=>go(entry.id)}>
             <CaseFolder icon={entry.icon}/><strong>{entry.label}</strong><small>{entry.note}</small></button>)}</div>
           <PolicyList policies={policies} today={today}/>
+          {Boolean(props.cleoProspects?.length)&&<div className="cx-next">
+            <h2>Cotizaciones con Cleo</h2>
+            {props.cleoProspects?.map(opportunity=><Link className="text-button" prefetch={false} key={opportunity.id}
+              href={'/asistentes/cotizaciones/'+encodeURIComponent(opportunity.id)}>
+              <ClipboardText size={16}/>{businessLineLabels[opportunity.line]} · {opportunity.attempts===1?'1 sesión':`${opportunity.attempts} sesiones`} <ArrowRight3 size={14}/>
+            </Link>)}
+          </div>}
           {pending.length>0 && <div className="cx-next">
             <h2>Recibos pendientes <small>{pending.length}</small></h2>
             {pending.slice(0,3).map(r=><button key={r.id} onClick={()=>go(financeUrl(r.policy),r.id)}>

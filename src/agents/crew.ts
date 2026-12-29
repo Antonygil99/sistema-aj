@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { agents, type AgentId } from './catalog';
 import type { ReplyDocument, DraftIntent } from '@/modules/gmail/reply-options';
+import type { BusinessLine } from '@/modules/areas/policy';
 
 export const pilot = 'entrega-poliza';
 export const quoteIntake = 'captura-cotizacion';
@@ -25,7 +26,7 @@ export function profileFor(id:AgentId,value?:unknown):Profile {
   return {name:names[id],shape:[0,4,2,3,1][i%5],color:[0,4,2,3,1,5,6,7][i],tone:'Cercano',
     added:id===pilot,policies:id===pilot,documents:id===pilot,gmail:id===pilot||id===quoteIntake,followups:id===pilot,payments:id===pilot};
 }
-export type AccountInfo={id:string;agent:string;label:string;insurerId:string};
+export type AccountInfo={id:string;agent:string;label:string;insurerId:string;portalUrl?:string;portalLine?:BusinessLine;hasCredentials?:boolean};
 export type CrewState={
   profiles:Record<AgentId,Profile>; accounts:AccountInfo[]; insurers:{id:string;name:string}[];
   budget:number; ready:boolean; vault:boolean; gmail:'connected'|'authorize'|'disconnected';
