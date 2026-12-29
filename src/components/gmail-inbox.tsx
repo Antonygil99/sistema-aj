@@ -1,16 +1,17 @@
 'use client';
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { FiArrowLeft, FiChevronLeft, FiChevronRight, FiExternalLink, FiInbox, FiLock, FiRefreshCw, FiSearch, FiSend, FiX, FiFile, FiImage, FiPaperclip, FiCpu } from 'react-icons/fi';
-import type { PilotMail } from '@/agents/crew';
+import type { PilotMail, Profile } from '@/agents/crew';
 import type { InboxPage, Letter } from '@/modules/gmail/google';
 import { useConfirm } from './ui/confirm';
 import { Modal } from './ui/modal';
 import { GmailBrandIcon } from './brand-icons';
 import { RichEmailEditor } from './rich-email-editor';
+import { QuoteIntakePanel } from './quote-intake-panel';
 import { inlineImageIds,inlineImageToken,removeInlineImage,safeEmailLink } from '@/modules/email/rich-text';
 import { attachmentSummary,draftIntents,localAttachmentBytes,maxReplyFiles,replyFileTypes,type DraftIntent,type ReplyDocument } from '@/modules/gmail/reply-options';
 
-type Props = { userId:string; email:string; connected:boolean; canSend:boolean; result?:string };
+type Props = { userId:string; email:string; connected:boolean; canSend:boolean; quoteAgent?:Profile; sourceId?:string;sourceUnavailable?:boolean;result?:string };
 const errors: Record<string,string> = {
   denied:'No se completó la autorización. Vuelve a intentarlo con tu cuenta del CRM.',
   reconnect:'La solicitud venció. Inicia otra conexión desde aquí.',
@@ -39,6 +40,7 @@ const errors: Record<string,string> = {
   GMAIL_QUERY:'No pudimos consultar esa página. Vuelve a buscar desde el inicio.',
   GMAIL_LIMIT:'Google ha limitado las consultas. Inténtalo de nuevo en unos minutos.',
   NOT_IN_INBOX:'Este mensaje ya no está en Recibidos. Actualiza la bandeja.',
+  GMAIL_ORIGIN_UNAVAILABLE:'El correo original solo está disponible para la cuenta que lo vinculó.',
   SESSION_REQUIRED:'La sesión cambió. Recarga la página para continuar.',
   UNAUTHORIZED:'Tu sesión venció. Vuelve a iniciar sesión.',
 };
@@ -293,25 +295,26 @@ export function ReplyActions({letter,email,userId,canSend,enableSend,busy,pilotM
   </>;
 }
 
-function Reader({id,userId,email,back,canSend,enableSend,busy}:{
-  id:string; userId:string; email:string; back:()=>void; canSend:boolean; enableSend:()=>void; busy:boolean;
+function Reader({id,userId,email,back,canSend,enableSend,busy,quoteAgent,linkedOrigin=false}:{
+  id:string; userId:string; email:string; back:()=>void; canSend:boolean; enableSend:()=>void; busy:boolean; quoteAgent?:Profile;linkedOrigin?:boolean;
 }) {
-  const {data,error} = useMail<Letter>(userId,JSON.stringify({id}));
+  const {data,error} = useMail<Letter>(userId,JSON.stringify(linkedOrigin?{prospectOrigin:id}:{id}));
   return <article className="gm-reader" aria-label="Mensaje">
     <button className="gm-action" onClick={back}><FiArrowLeft/> Volver a Recibidos</button>
     {error ? <p role="alert">{problem(error)}</p> : !data ? <p role="status">Abriendo mensaje…</p> : <>
       <h2>{data.subject}</h2>
       <p className="gm-from">{data.from}</p>
       <p>{new Date(data.date).toLocaleString('es-MX',{dateStyle:'long',timeStyle:'short'})}</p>
+      {quoteAgent && !linkedOrigin && <QuoteIntakePanel letter={data} profile={quoteAgent} userId={userId}/>}
       <div className="gm-text" dir="auto">{data.text || 'Este mensaje no tiene texto disponible. Puedes ver el formato original en Gmail.'}</div>
       {data.truncated && <p>Vista parcial. Abre Gmail para ver el resto.</p>}
       {!!data.attachments.length && <><h3>Adjuntos en Gmail</h3><ul>{data.attachments.map((name,i)=><li key={i}>{name}</li>)}</ul></>}
-      <ReplyActions letter={data} userId={userId} email={email} canSend={canSend} enableSend={enableSend} busy={busy}/>
+      {!linkedOrigin&&<ReplyActions letter={data} userId={userId} email={email} canSend={canSend} enableSend={enableSend} busy={busy}/>}
     </>}
   </article>;
 }
 
-function MailList({email,userId,query,change,connect,busy,canSend,enableSend}:Pick<Props,'email'|'userId'|'canSend'> & {query:Query;change:(q:Query)=>void;connect:()=>void;busy:boolean;enableSend:()=>void}) {
+function MailList({email,userId,query,change,connect,busy,canSend,enableSend,quoteAgent}:Pick<Props,'email'|'userId'|'canSend'|'quoteAgent'> & {query:Query;change:(q:Query)=>void;connect:()=>void;busy:boolean;enableSend:()=>void}) {
   const {q,history} = query;
   const {data,error} = useMail<InboxPage>(userId,JSON.stringify({q,pageToken:history.at(-1)}));
   const [id,select] = useState('');
@@ -337,17 +340,18 @@ function MailList({email,userId,query,change,connect,busy,canSend,enableSend}:Pi
         </button>)}
       </div>
     </div>
-    {id ? <Reader key={id} id={id} userId={userId} email={email} canSend={canSend} enableSend={enableSend} busy={busy} back={()=>select('')}/> :
+    {id ? <Reader key={id} id={id} userId={userId} email={email} canSend={canSend} enableSend={enableSend} busy={busy} quoteAgent={quoteAgent} back={()=>select('')}/> :
      <div className="gm-empty"><FiInbox size={30}/><h2>Selecciona un correo</h2><p>Leerlo aquí conserva su estado en Gmail.</p></div>}
   </div>;
 }
 
-export function GmailInbox({userId,email,connected,canSend,result}:Props) {
+export function GmailInbox({userId,email,connected,canSend,result,quoteAgent,sourceId,sourceUnavailable}:Props) {
   const confirm = useConfirm();
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
   const [search,setSearch] = useState('');
   const [query,setQuery] = useState<Query & {version:number}>({q:'',history:[],version:0});
+  const [origin,setOrigin] = useState(sourceId);
   function change(next:Query) { setQuery(prev=>({...next,version:prev.version+1})); }
   async function manage(disconnect:boolean, enableSend = false) {
     if (disconnect && !await confirm({title:'¿Desconectar Gmail de AJ?',message:'AJ dejará de consultar tu bandeja. Drive y Calendar seguirán vinculados. Para retirar los permisos de Google, usa el panel de tu cuenta de Google.',confirmLabel:'Desconectar'})) return;
@@ -369,12 +373,16 @@ export function GmailInbox({userId,email,connected,canSend,result}:Props) {
     </header>
     {result === 'send_connected' && !error && <p className="gm-reply-status" role="status">Ya puedes responder desde tu cuenta de Gmail.</p>}
     {issue && <p className="gm-notice" role="alert">{problem(issue)}</p>}
+    {sourceUnavailable&&<p className="gm-notice" role="status">El correo original solo se puede abrir desde la cuenta que lo vinculó al prospecto.</p>}
     {!connected ? <div className="gm-intro">
       <FiLock size={24}/><h2>Tu bandeja privada en AJ</h2>
       <p>Busca y lee los correos de Recibidos, incluidos los personales. Solo tú podrás verlos desde tu cuenta.</p>
       <p>Google pedirá acceso de lectura a tu buzón. AJ muestra Recibidos y conserva su estado de lectura. Puedes autorizar el envío por separado cuando quieras responder.</p>
       <button className="button" disabled={busy} onClick={()=>manage(false)}><GmailBrandIcon aria-hidden="true"/>{busy?'Conectando…':'Conectar Gmail'}</button>
       <a href="/privacidad" target="_blank" rel="noreferrer">Política de privacidad</a>
+    </div> : origin ? <div className="gm-origin">
+      <Reader key={origin} id={origin} userId={userId} email={email} canSend={canSend} enableSend={()=>manage(false,true)}
+        busy={busy} linkedOrigin back={()=>setOrigin(undefined)}/>
     </div> : <>
       <div className="gm-toolbar">
         <form role="search" onSubmit={event=>{event.preventDefault();change({q:search.trim(),history:[]});}}>
@@ -385,7 +393,7 @@ export function GmailInbox({userId,email,connected,canSend,result}:Props) {
         <button className="gm-action" aria-label="Actualizar bandeja" title="Actualizar bandeja" onClick={()=>change({q:query.q,history:[]})}><FiRefreshCw/></button>
         <span><FiLock/> Privado · {canSend?'Respuestas manuales':'Solo lectura'}</span>
       </div>
-      <MailList key={query.version} email={email} userId={userId} query={query} change={change} connect={()=>manage(false)} enableSend={()=>manage(false,true)} canSend={canSend} busy={busy}/>
+      <MailList key={query.version} email={email} userId={userId} query={query} change={change} connect={()=>manage(false)} enableSend={()=>manage(false,true)} canSend={canSend} busy={busy} quoteAgent={quoteAgent}/>
     </>}
   </section>;
 }

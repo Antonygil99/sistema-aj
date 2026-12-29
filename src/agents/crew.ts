@@ -3,6 +3,7 @@ import { agents, type AgentId } from './catalog';
 import type { ReplyDocument, DraftIntent } from '@/modules/gmail/reply-options';
 
 export const pilot = 'entrega-poliza';
+export const quoteIntake = 'captura-cotizacion';
 export const crewIds = agents.map(a => a.id) as [AgentId, ...AgentId[]];
 export const palette = ['#487fff','#ac8af6','#ffbc33','#34be91','#ff664d','#ed669f','#6772db','#05a3af'];
 export const names:Record<AgentId,string> = {
@@ -22,7 +23,7 @@ export function profileFor(id:AgentId,value?:unknown):Profile {
   if (parsed.success) return parsed.data;
   const i=Object.keys(names).indexOf(id);
   return {name:names[id],shape:[0,4,2,3,1][i%5],color:[0,4,2,3,1,5,6,7][i],tone:'Cercano',
-    added:id===pilot,policies:id===pilot,documents:id===pilot,gmail:id===pilot,followups:id===pilot,payments:id===pilot};
+    added:id===pilot,policies:id===pilot,documents:id===pilot,gmail:id===pilot||id===quoteIntake,followups:id===pilot,payments:id===pilot};
 }
 export type AccountInfo={id:string;agent:string;label:string;insurerId:string};
 export type CrewState={

@@ -1,9 +1,10 @@
 'use client';
 import { useState, useRef, useLayoutEffect } from 'react';
+import Link from 'next/link';
 import type { DemoResult } from '@/agents/crew';
 import { FiArrowUp,FiArrowRight,FiArrowUpRight,FiChevronRight,FiPlus,FiSettings,FiClock,FiFileText,FiLock,FiPaperclip,FiCheck,FiSearch,FiMessageSquare } from 'react-icons/fi';
 import { agents,type AgentId } from '@/agents/catalog';
-import { pilot,names,costLabel,limitMicro,reserveMicro,planQuery,queueNames,type CrewState,type CaseDetails,type QueuePage,type QueueKind } from '@/agents/crew';
+import { pilot,quoteIntake,names,costLabel,limitMicro,reserveMicro,planQuery,queueNames,type CrewState,type CaseDetails,type QueuePage,type QueueKind } from '@/agents/crew';
 import { CrewAvatar } from './crew-avatar';
 import { CrewGallery,CrewConfig } from './crew-config';
 import { DeliveryReview, type Call } from './crew-case';
@@ -148,9 +149,11 @@ export function CrewWorkspace({initial,userId,email,admin}:{initial:CrewState;us
         {lineup.filter(id=>state.profiles[id].added).map(id=>{
           const profile=state.profiles[id];
           return <div key={id} data-active={id===pilot}>
-            <button type="button" disabled={id!==pilot} onClick={()=>input.current?.focus()} title={agents.find(a=>a.id===id)?.name}>
+            {id===quoteIntake&&profile.gmail ? <Link href="/gmail" prefetch={false} title="Captura para cotización en Gmail">
+              <CrewAvatar profile={profile}/><span>{profile.name}</span><small>Cotizaciones</small>
+            </Link> : <button type="button" disabled={id!==pilot} onClick={()=>input.current?.focus()} title={agents.find(a=>a.id===id)?.name}>
               <CrewAvatar profile={profile}/><span>{profile.name}</span><small>{id===pilot?'Entregas':<><FiLock/> En pausa</>}</small>
-            </button>
+            </button>}
             <button type="button" aria-label={'Configurar '+profile.name} onClick={()=>open(id)}><FiSettings/></button>
           </div>;
         })}

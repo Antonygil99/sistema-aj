@@ -108,6 +108,7 @@ model Prospect {
   diagPain String?
   quotes    Quote[]
   activities Activity[]
+  gmailSource ProspectGmailSource?
   archivedAt DateTime?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -617,7 +618,19 @@ model AuthUser {
   calendarConnection CalendarConnection?
   gmailConnection GmailConnection?
   gmailReplyAttempts GmailReplyAttempt[]
+  prospectGmailSources ProspectGmailSource[]
   calendarMeetings CalendarMeeting[]
+}
+// Mail IDs stay private to the mailbox that originated the prospect.
+model ProspectGmailSource {
+  prospectId     String @id
+  prospect       Prospect @relation(fields: [prospectId], references: [id], onDelete: Cascade)
+  userId         String
+  user           AuthUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+  conversationId String
+  messageId      String
+  line           ProductLine
+  @@unique([userId, conversationId, line], map: "ProspectGmailSource_mailbox_thread_line_key")
 }
 // A separate opt-in. Tokens remain in AuthAccount, messages stay in Gmail.
 model GmailConnection {

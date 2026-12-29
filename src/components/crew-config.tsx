@@ -2,7 +2,7 @@
 import { useState, type FormEvent } from 'react';
 import { FiCheck, FiPlus, FiShuffle, FiLock, FiTrash2, FiSettings } from 'react-icons/fi';
 import { agents, type AgentId } from '@/agents/catalog';
-import { palette, pilot, type CrewState, type Profile } from '@/agents/crew';
+import { palette, pilot, quoteIntake, type CrewState, type Profile } from '@/agents/crew';
 import { CrewAvatar } from './crew-avatar';
 import { Modal } from './ui/modal';
 import { useConfirm } from './ui/confirm';
@@ -11,11 +11,11 @@ const tabs=['Perfil','Apariencia','Habilidades','Accesos'];
 const labels=['Azul','Lila','Ámbar','Menta','Coral','Rosa','Índigo','Turquesa'];
 type Actions={state:CrewState;close:()=>void;configure:(input:object)=>Promise<void>};
 export function CrewGallery({state,close,edit}:{state:CrewState;close:()=>void;edit:(id:AgentId)=>void}){
-  return <Modal open onClose={close} title="Agregar a mi equipo" description="Personaliza cada agente. Solo Entregas está disponible en esta prueba." className="crew-dialog" size="lg">
+  return <Modal open onClose={close} title="Agregar a mi equipo" className="crew-dialog" size="lg">
     <div className="crew-catalog">{agents.map(agent=>{
       const p=state.profiles[agent.id];
       return <button type="button" key={agent.id} onClick={()=>edit(agent.id)}>
-        <CrewAvatar profile={p} size={42}/><span><b>{p.name}</b><small>{agent.name}</small><small>{agent.id===pilot?'Piloto':'Próximamente'}{p.added?' · En tu equipo':''}</small></span>
+        <CrewAvatar profile={p} size={42}/><span><b>{p.name}</b><small>{agent.name}</small><small>{agent.id===pilot||agent.id===quoteIntake?'Piloto':'Próximamente'}{p.added?' · En tu equipo':''}</small></span>
         {p.added?<FiSettings/>:<FiPlus/>}
       </button>;
     })}</div>
@@ -27,6 +27,7 @@ export function CrewConfig({id,state,close,configure}:Actions&{id:AgentId}){
   const [night,setNight]=useState(false);
   const confirm=useConfirm();
   const active=id===pilot;
+  const isQuoteIntake=id===quoteIntake;
   const agent=agents.find(a=>a.id===id)!;
   const accounts=state.accounts.filter(a=>a.agent===id);
   const patch=(fields:Partial<Profile>)=>set(old=>({...old,...fields}));
@@ -56,12 +57,14 @@ export function CrewConfig({id,state,close,configure}:Actions&{id:AgentId}){
         <CrewAvatar profile={p} size={154}/><strong>{p.name}</strong><small>{agent.name}</small>
       </div>
       <section>
-        {!active&&<p className="crew-note">Disponible para configurar. La ejecución sigue deshabilitada.</p>}
+        {!active&&!isQuoteIntake&&<p className="crew-note">Disponible para configurar. La ejecución sigue deshabilitada.</p>}
         {tab===0&&<>
           <label>Nombre del agente<input maxLength={32} value={p.name} onChange={e=>patch({name:e.target.value})}/></label>
-          <h3>Tono de los borradores</h3>
+          {!isQuoteIntake&&<><h3>Tono de los borradores</h3>
           <div className="crew-tabs">{(['Cercano','Formal','Breve'] as const).map(tone=><button type="button" key={tone} aria-pressed={tone===p.tone} onClick={()=>patch({tone})}>{tone}</button>)}</div>
-          <p>{active?'Busca pólizas a tu cargo y prepara borradores de entrega, recibos y seguimiento. Tú decides qué enviar.':agent.purpose}</p>
+          </>}
+          <p>{isQuoteIntake?'Revisa un correo que abras en Gmail y reúne datos iniciales para cotizar Autos o Gastos médicos mayores.':
+            active?'Busca pólizas a tu cargo y prepara borradores de entrega, recibos y seguimiento. Tú decides qué enviar.':agent.purpose}</p>
           {p.added&&<button className="text-button" disabled={busy} onClick={async()=>{
             if(await confirm({title:'Quitar del equipo',message:'Se conservarán el perfil y las cuentas guardadas para cuando vuelvas a agregarlo.',confirmLabel:'Quitar'}))
               await update({action:'save',agent:id,settings:{...state.profiles[id],added:false}},true);
@@ -73,10 +76,12 @@ export function CrewConfig({id,state,close,configure}:Actions&{id:AgentId}){
         </>}
         {tab===2&&<>
           <h3>{agent.name}</h3>
-          {active?<>{toggle('followups','Seguimientos','Revisar los pendientes de 7, 30 y 90 días.')}<p>El envío automático y los cambios de etapa están deshabilitados durante la prueba.</p></>:<p>{agent.purpose}</p>}
+          {isQuoteIntake?<p>Identifica posibles solicitudes de cotización y señala datos faltantes en el correo abierto.</p>:
+            active?<>{toggle('followups','Seguimientos','Revisar los pendientes de 7, 30 y 90 días.')}<p>El envío automático y los cambios de etapa están deshabilitados durante la prueba.</p></>:<p>{agent.purpose}</p>}
         </>}
         {tab===3&&<>
           <h3>Acceso en AJ</h3>
+          {isQuoteIntake ? toggle('gmail','Mi Gmail','Analizar un correo abierto cuando tú lo pidas.') : <>
           {toggle('policies','Mis pólizas','Solo las asignadas a tu cuenta.')}
           {active&&toggle('payments','Calendario de pagos','Incluye vencimientos e importes pendientes solo en correos al titular.')}
           {toggle('documents','Documentos','Carátulas y recibos revisados.')}
@@ -96,6 +101,7 @@ export function CrewConfig({id,state,close,configure}:Actions&{id:AgentId}){
               <label>Contraseña<input type="password" required name="password" maxLength={512} autoComplete="new-password"/></label>
               <button className="button" disabled={busy}>Guardar cuenta</button> <button type="button" className="text-button" disabled={busy} onClick={()=>setAdding(false)}>Cancelar</button>
             </form>}
+          </>}
         </>}
         {error&&<p role="alert">{error}</p>}
       </section>

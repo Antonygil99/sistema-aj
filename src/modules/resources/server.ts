@@ -22,7 +22,7 @@ type Delegate = {
 const policyWithClient = { select: { id: true, number: true, line: true, ownerEmail: true, client: { select: { id: true, name: true } } } };
 const productSummary = { select: { id: true, name: true, insurer: true, imageType: true, updatedAt: true,insurerProfile:insurerImageMetadata } };
 const definitions: Record<ResourceSlug, { model: string; include?: object; omit?: object; orderBy: object[] }> = {
-  prospectos: { model: 'prospect', include: { client:{select:{id:true,name:true}},referredBy: { select: { id: true, name: true } }, convertedClient: { select: { id: true, name: true } } }, orderBy: [{ createdAt: 'desc' }] },
+  prospectos: { model: 'prospect', include: { client:{select:{id:true,name:true}},referredBy: { select: { id: true, name: true } }, convertedClient: { select: { id: true, name: true } }, gmailSource:{select:{prospectId:true}} }, orderBy: [{ createdAt: 'desc' }] },
   clientes: { model: 'client', orderBy: [{ createdAt: 'desc' }] },
   polizas: { model: 'policy', include: { client: { select: { id: true, name: true } }, catalogProduct: productSummary }, orderBy: [{ endDate: 'asc' }] },
   cotizaciones: { model: 'quote', include: { client: { select: { id: true, name: true } }, prospect: { select: { id: true, name: true } } }, orderBy: [{ createdAt: 'desc' }] },

@@ -6,6 +6,7 @@ import { gmailId as messageId, replyTarget } from './reply';
 export const gmailScope = 'https://www.googleapis.com/auth/gmail.readonly';
 export const inboxRequest = z.union([
   z.strictObject({ id: messageId }),
+  z.strictObject({ prospectOrigin: messageId }),
   z.strictObject({ q: z.string().trim().max(256), pageToken: z.string().min(1).max(2048).optional() }),
 ]);
 
@@ -95,12 +96,12 @@ function body(payload?: Part) {
   return { text: (plain.length ? plain : html).join('\n\n'), truncated, attachments };
 }
 
-function summary(message: Message): Summary {
-  if (!message.labelIds?.includes('INBOX')) throw new GmailError('NOT_IN_INBOX',404);
+function summary(message: Message, inInbox = true): Summary {
+  if (inInbox&&!message.labelIds?.includes('INBOX')) throw new GmailError('NOT_IN_INBOX',404);
   const header = (key: string) => message.payload?.headers?.find(h => h.name.toLowerCase() === key)?.value?.slice(0,1000);
   return { id: messageId.parse(message.id), from: header('from') || 'Remitente desconocido',
     subject: header('subject') || '(Sin asunto)', date: Number(message.internalDate),
-    unread: message.labelIds.includes('UNREAD'), snippet: compactWhitespace(decodeHTML(message.snippet ?? '')).replace(/[\s\u200c]+/gu,' ').slice(0,350) };
+    unread: message.labelIds?.includes('UNREAD')??false, snippet: compactWhitespace(decodeHTML(message.snippet ?? '')).replace(/[\s\u200c]+/gu,' ').slice(0,350) };
 }
 
 export function gmailClient(token: string, signal?: AbortSignal, transport = fetch) {
@@ -155,9 +156,9 @@ export function gmailClient(token: string, signal?: AbortSignal, transport = fet
       }
       return { messages, nextPageToken: page.nextPageToken };
     },
-    async open(id: string): Promise<Letter> {
+    async open(id: string, inInbox = true): Promise<Letter> {
       const message = await original(id,true);
-      return { ...summary(message), ...body(message.payload),
+      return { ...summary(message,inInbox), ...body(message.payload),
         replyTo:replyTarget(message.threadId,message.payload?.headers)?.to ?? null,
         threadId:messageId.safeParse(message.threadId).data ?? null,
       };
